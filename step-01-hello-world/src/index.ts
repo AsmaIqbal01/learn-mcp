@@ -13,6 +13,8 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
 
+    // The handler only answers its own route; checking it here makes the routing
+    // visible and lets every other path return a helpful hint instead.
     if (pathname === MCP_PATH) {
       return handler(request, env, ctx);
     }

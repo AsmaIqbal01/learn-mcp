@@ -45,22 +45,19 @@ interface GreetResponse {
   };
 }
 
-// The handler may answer with plain JSON or with a short event stream, so read either.
+// For a simple tool call the handler answers with one plain JSON body, not a stream.
 async function readJsonRpc(response: Response): Promise<GreetResponse> {
-  const body = await response.text();
-  if (response.headers.get("content-type")?.includes("text/event-stream")) {
-    const dataLine = body.split("\n").find((line) => line.startsWith("data: "));
-    if (!dataLine) throw new Error(`No data line in event stream: ${body}`);
-    return JSON.parse(dataLine.slice("data: ".length)) as GreetResponse;
-  }
-  return JSON.parse(body) as GreetResponse;
+  expect(response.headers.get("content-type")).toContain("application/json");
+  return (await response.json()) as GreetResponse;
 }
 
 describe("stateless server", () => {
   it("answers 20 concurrent greet calls, each with its own name", async () => {
     const names = Array.from({ length: 20 }, (_, i) => `Customer ${i + 1}`);
 
-    // Send all 20 at once, so any state shared between requests would show up here.
+    // Send all 20 at once, because concurrency is where shared state shows up. greet
+    // keeps no state, so today this guards against regressions; it becomes a real
+    // isolation test once the factory captures per-request data (the user, from step 4).
     const responses = await Promise.all(
       names.map((name, i) => exports.default.fetch(toolCall(i + 1, "greet", { name }))),
     );
