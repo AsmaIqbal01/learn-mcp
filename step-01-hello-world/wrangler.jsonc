@@ -1,0 +1,14 @@
+{
+  // Cloudflare reads this file when you run `wrangler dev` or `wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker's name, and so its URL: learn-mcp-step-01.<your-subdomain>.workers.dev
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-04",
+  // Workers logs, so you can see each request in the Cloudflare dashboard.
+  "observability": {
+    "enabled": true
+  }
+}
