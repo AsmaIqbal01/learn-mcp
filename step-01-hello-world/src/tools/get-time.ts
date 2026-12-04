@@ -66,10 +66,12 @@ export function registerGetTime(server: McpServer): void {
       }
 
       const now = new Date();
+      // "medium" leaves out the zone name ("UTC", "GMT+5"), because the text below
+      // already names the timezone; "long" would read "22:07:31 UTC in UTC".
       const localTime = new Intl.DateTimeFormat("en-GB", {
         timeZone: timezone,
         dateStyle: "full",
-        timeStyle: "long",
+        timeStyle: "medium",
       }).format(now);
       const result = { timezone, localTime, iso: now.toISOString() };
 
