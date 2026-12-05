@@ -1,0 +1,23 @@
+{
+  // Cloudflare reads this file when you run `wrangler dev` or `wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker's name, and so its URL: learn-mcp-step-03.<your-subdomain>.workers.dev
+  "name": "learn-mcp-step-03",
+  "main": "src/index.ts",
+  // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-05",
+  // The notes store. The code reads it as env.NOTES. "id" is the namespace
+  // learn-mcp-step-03-notes in Cloudflare, used only by this step. wrangler dev and
+  // the tests still use a local copy, so local testing never touches the real notes.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "93da65e93fbb4f8f9574a72d033b0fc5"
+    }
+  ],
+  // Workers logs, so you can see each request in the Cloudflare dashboard.
+  "observability": {
+    "enabled": true
+  }
+}
