@@ -1,0 +1,42 @@
+{
+  // Cloudflare reads this file when you run `wrangler dev` or `wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker's name, and so its URL: learn-mcp-step-04.<your-subdomain>.workers.dev
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-06",
+  // The notes store. The code reads it as env.NOTES. "id" is the namespace
+  // learn-mcp-step-04-notes in Cloudflare, used only by this step. wrangler dev and
+  // the tests still use a local copy, so local testing never touches the real notes.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "6aa5eb289a4542db8422b7610f52c2ce"
+    }
+  ],
+  // The auth database: Better Auth's users, sessions, OAuth clients, companies and
+  // members, and nothing else (business data goes to Neon from step 5). The code reads
+  // it as env.AUTH_DB. Migrations live in ./migrations and are applied with
+  // `wrangler d1 migrations apply`; wrangler dev and the tests use a local copy.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "ebb89767-95f3-41b4-89a7-127aa03568ed",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Where this Worker is reached once deployed. Better Auth builds every URL it hands
+  // out from this, and the token audience is BETTER_AUTH_URL + "/mcp". Not a secret,
+  // so it lives here; .dev.vars overrides it with http://localhost:8787 for wrangler dev.
+  // BETTER_AUTH_SECRET is a secret: `wrangler secret put` for production, .dev.vars locally.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.asma-mcp.workers.dev"
+  },
+  // Workers logs, so you can see each request in the Cloudflare dashboard.
+  "observability": {
+    "enabled": true
+  }
+}
