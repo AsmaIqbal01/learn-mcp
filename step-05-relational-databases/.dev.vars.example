@@ -1,0 +1,14 @@
+# Local values for `wrangler dev`. Copy this file to .dev.vars (git-ignored) and fill it in.
+# Never put real values in this file: it is committed to your public fork.
+
+# Signs Better Auth's cookies and the OAuth request passed to the sign-in page.
+# Generate one with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-value
+
+# Overrides the deployed URL in wrangler.jsonc while you run the Worker locally.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The business database the Worker reads: your Neon step-05-dev branch, using the POOLED
+# connection string (its host contains "-pooler"). Copy it from Neon's Connect dialog.
+# In production it is a Wrangler secret instead:  npx wrangler secret put DATABASE_URL
+DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require
