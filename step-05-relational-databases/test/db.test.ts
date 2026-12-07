@@ -32,6 +32,87 @@ describe("withDb", () => {
     ).rejects.toThrow();
   });
 
+  it("loads the flat spreadsheet with the problems the next migrations fix", async () => {
+    const stats = await withDb(env, async (db) => {
+      const { rows } = await db.query<{
+        rows: number;
+        orders: number;
+        first_day: string;
+        last_day: string;
+        multi_product_rows: number;
+        bluebell_cities: number;
+        orgs: string[];
+      }>(`
+        select count(*)::int                                                     as rows,
+               count(distinct order_no)::int                                     as orders,
+               min(order_date)::text                                             as first_day,
+               max(order_date)::text                                             as last_day,
+               (count(*) filter (where product_name like '%;%'))::int            as multi_product_rows,
+               (count(distinct customer_city)
+                  filter (where customer_name = 'Bluebell Pharmacy'))::int       as bluebell_cities,
+               array_agg(distinct org_id)                                        as orgs
+        from staging.flat_sales`);
+      return rows[0];
+    });
+    expect(stats).toEqual({
+      rows: 256,
+      orders: 124,
+      first_day: "2025-12-01",
+      last_day: "2026-11-30",
+      multi_product_rows: 3, // not even 1NF
+      bluebell_cities: 2, // the update anomaly, already happened
+      orgs: ["demo"],
+    });
+  });
+
+  it("normalizes to 3NF without losing a line, a unit or a penny", async () => {
+    const stats = await withDb(env, async (db) => {
+      const { rows } = await db.query<Record<string, string | number>>(`
+        select (select count(*)::int from staging.sales_1nf)                     as lines_1nf,
+               (select count(*)::int from order_items)                           as order_items,
+               (select count(*)::int from orders)                                as orders,
+               (select count(*)::int from customers)                             as customers,
+               (select count(*)::int from products)                              as products,
+               (select count(*)::int from categories)                            as categories,
+               (select sum(unit_price * quantity)::text from staging.sales_1nf)  as revenue_1nf,
+               (select sum(unit_price * quantity)::text from order_items)        as revenue_final,
+               (select city from customers where name = 'Bluebell Pharmacy')     as bluebell_city`);
+      return rows[0];
+    });
+    expect(stats).toEqual({
+      lines_1nf: 260, // 256 rows, with the 3 multi-product cells split into 7 lines
+      order_items: 260,
+      orders: 124,
+      customers: 9,
+      products: 13,
+      categories: 4,
+      revenue_1nf: "7222.21",
+      revenue_final: "7222.21",
+      bluebell_city: "Harrogate", // one city now: the latest order's
+    });
+  });
+
+  it("refuses a row of one company that points at another company's row", async () => {
+    // The company is in every key, so the foreign key itself refuses this, whatever the
+    // code does. Rolled back, because other test files share this database.
+    const error = await withDb(env, async (db) => {
+      await db.query("begin");
+      try {
+        await db.query(
+          `insert into orders (org_id, order_no, customer_id, order_date)
+           values ('acme', 'SO-0001', (select customer_id from customers where org_id = 'demo' limit 1), '2026-12-01')`,
+        );
+        return null;
+      } catch (caught) {
+        return caught as { code?: string; constraint?: string };
+      } finally {
+        await db.query("rollback");
+      }
+    });
+    expect(error?.code).toBe("23503"); // foreign_key_violation
+    expect(error?.constraint).toBe("orders_org_id_customer_id_fkey");
+  });
+
   it("rejects cleanly when the database can't be reached", async () => {
     // Port 1 has no Postgres behind it.
     await expect(

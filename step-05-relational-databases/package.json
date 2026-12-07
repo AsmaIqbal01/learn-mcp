@@ -13,6 +13,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-05-auth --remote",
     "neon:migrate:dev": "node --env-file=.env.dev scripts/migrate.ts",
     "neon:migrate:step": "node --env-file=.env.step-05 scripts/migrate.ts",
+    "neon:seed:dev": "node --env-file=.env.dev scripts/seed-company.ts",
+    "neon:seed:step": "node --env-file=.env.step-05 scripts/seed-company.ts",
     "db:test:up": "docker run -d --name learn-mcp-step-05-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=stockroom_test -p 54325:5432 postgres:18",
     "db:test:down": "docker rm -f learn-mcp-step-05-pg"
   },
