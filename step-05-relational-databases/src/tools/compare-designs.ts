@@ -23,11 +23,18 @@ export function registerCompareDesigns(server: McpServer, caller: Identity): voi
     "compare_designs",
     {
       title: "Compare the spreadsheet with the normalized tables",
+      // The first sentence names the trigger (the old spreadsheet) because in testing Claude
+      // sent "why did the spreadsheet show two cities?" to answer_business_question: the word
+      // "cities" matched its sales_by_city question better than this description matched.
       description:
-        "Ask one question of both the company's old flat sales spreadsheet and the normalized database, and report " +
-        "the differences and which anomaly or normal form explains each one. Use it when the user asks why the " +
-        "data was redesigned, why the spreadsheet gave a customer two cities, why its totals were wrong, or what " +
-        "normalization fixed. For ordinary sales questions, use answer_business_question instead.",
+        "Use this for any question about the company's old sales spreadsheet: what it showed, why it disagreed with " +
+        "itself, or why it gave a different answer from today's data. That includes a customer shown with two cities " +
+        "or two emails (question: customer_details), category totals the spreadsheet couldn't add up " +
+        "(revenue_by_category), and cells listing several products (product_list). It is the only tool that can read " +
+        "the spreadsheet: answer_business_question sees only the normalized tables, so it can't explain the " +
+        "spreadsheet even when the question mentions cities, revenue or products. It asks one question of both designs " +
+        "and reports each difference with the anomaly or normal form that explains it. For sales questions that don't " +
+        "mention the spreadsheet, use answer_business_question.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -205,11 +205,16 @@ On this computer the full suite can run out of memory when every test file runs 
 ## Issues found in testing
 
 - **Claude chose the wrong tool for the two-cities question.** Asked why the old spreadsheet showed a customer in two different cities, Claude called `answer_business_question` instead of `compare_designs`. It only used `compare_designs` once I named the tool in the prompt. The tool descriptions are unchanged for now; this is to fix and retest.
-
-## Practice questions
-
-_(my answers, e.g. `Practice: 1 B, 2 D, …`, before opening the answers)_
+- **ChatGPT added a currency the data doesn't have.** Asked for total revenue, ChatGPT showed **$7,222.21**, but the sales data has no currency (money comes back as plain text such as "7222.21"). Claude gave the same figure and said the data doesn't name a currency. Not changed yet.
 
 ## Reflection
 
-_(three lines in my own words: what I learned, what was hard and how I got past it, what I will learn next on my own)_
+When the old spreadsheet showed Bluebell Pharmacy in two cities, I saw that the same facts were written in many places. In the normalized design, each fact lives in one table, so every update, insert and delete happens in one place. That makes the data much easier to keep correct.
+
+I also learned that a product's price can mean different things: the current price in products, and the price on the day of the sale in order_items.unit_price. Keeping both is not a 3NF violation.
+
+Testing in Claude and ChatGPT showed me that a working tool is not enough. Claude picked the wrong tool for the two-cities question until I gave it the tool's name, and ChatGPT added a $ sign even though the data has no currency. The model chooses a tool from its description and can add details that are not in the data, so I have to check answers against my database every time.
+
+Tenant isolation is enforced on the server. The org_id comes from the sign-in token, never from the model, so a new company sees 0 revenue, not ours.
+
+Next time I will write tool descriptions more carefully, and test each tool by name before I deploy.
