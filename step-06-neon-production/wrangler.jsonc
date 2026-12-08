@@ -40,7 +40,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE-WITH-ID-FROM-wrangler-hyperdrive-create"
+      "id": "cd1a3eff445a4938971d4b1277629404"
     }
   ],
   // Workers logs, so you can see each request in the Cloudflare dashboard.
