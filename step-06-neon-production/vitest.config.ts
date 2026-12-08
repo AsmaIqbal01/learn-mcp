@@ -1,0 +1,44 @@
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+import { TEST_DATABASE_URL } from "./test/test-database.js";
+
+// The D1 migrations, read here in Node and handed to the tests as a binding, so
+// test/setup.ts can apply them to the test's own local copy of the auth database.
+const migrations = await readD1Migrations("./migrations");
+
+// Runs the tests inside the real Workers runtime (workerd), configured from the
+// same wrangler.jsonc the Worker deploys with, so tests see what production sees.
+export default defineConfig({
+  plugins: [
+    cloudflareTest({
+      wrangler: { configPath: "./wrangler.jsonc" },
+      miniflare: {
+        bindings: {
+          TEST_MIGRATIONS: migrations,
+          // Test-only values, never the ones in .dev.vars. The test requests go to
+          // http://localhost/mcp, so that is the server's address here.
+          BETTER_AUTH_URL: "http://localhost",
+          BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
+          // The local Docker Postgres the run owns (test/global-setup.ts), never the
+          // Neon branch in .dev.vars.
+          DATABASE_URL: TEST_DATABASE_URL,
+        },
+      },
+    }),
+  ],
+  test: {
+    // test/node/ holds tests of the Node scripts (the migration runner), which read
+    // files from disk; vitest.node.config.ts runs those in Node instead.
+    include: ["test/**/*.test.ts"],
+    exclude: ["test/node/**"],
+    // Runs once, in Node, before any test: wipes and migrates the test Postgres.
+    globalSetup: ["./test/global-setup.ts"],
+    setupFiles: ["./test/setup.ts"],
+    // The first run bundles the agents package for the Workers runtime, which can
+    // take longer than Vitest's default 5 seconds.
+    testTimeout: 30_000,
+    // Setup hooks sign up users (a deliberately slow password hash each) and seed whole
+    // companies of sales data, which takes longer than Vitest's default 10 seconds.
+    hookTimeout: 30_000,
+  },
+});
