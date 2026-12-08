@@ -17,7 +17,7 @@ export async function companyQuery<T extends QueryResultRow = Row>(
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  return withDb(env, async (db) => (await db.query<T>(sql, [caller.orgId, ...params])).rows);
+  return withDb(env.HYPERDRIVE, async (db) => (await db.query<T>(sql, [caller.orgId, ...params])).rows);
 }
 
 // For Postgres's own catalog only (which tables, columns and keys exist), never a
@@ -25,7 +25,7 @@ export async function companyQuery<T extends QueryResultRow = Row>(
 // company to filter on. describe_schema uses it for the shape of the tables, and
 // companyQuery for the caller's row counts.
 export async function catalogQuery<T extends QueryResultRow = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
-  return withDb(env, async (db) => (await db.query<T>(sql, params)).rows);
+  return withDb(env.HYPERDRIVE, async (db) => (await db.query<T>(sql, params)).rows);
 }
 
 // One result row, as the tools return it. Money comes back from SQL as text ("7222.21")

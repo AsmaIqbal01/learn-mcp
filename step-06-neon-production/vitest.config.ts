@@ -1,10 +1,16 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { TEST_DATABASE_URL } from "./test/test-database.js";
+import { TEST_CONNECTOR_URL } from "./test/test-database.js";
 
 // The D1 migrations, read here in Node and handed to the tests as a binding, so
 // test/setup.ts can apply them to the test's own local copy of the auth database.
 const migrations = await readD1Migrations("./migrations");
+
+// The HYPERDRIVE binding (wrangler.jsonc), pointed at the local Docker Postgres the run
+// owns (test/global-setup.ts) and logged in as the connector role, as the deployed Worker
+// is. This is the variable wrangler dev reads too. It is set here, unconditionally, so a
+// value left in your shell can never point the tests at a Neon branch.
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = TEST_CONNECTOR_URL;
 
 // Runs the tests inside the real Workers runtime (workerd), configured from the
 // same wrangler.jsonc the Worker deploys with, so tests see what production sees.
@@ -19,9 +25,6 @@ export default defineConfig({
           // http://localhost/mcp, so that is the server's address here.
           BETTER_AUTH_URL: "http://localhost",
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
-          // The local Docker Postgres the run owns (test/global-setup.ts), never the
-          // Neon branch in .dev.vars.
-          DATABASE_URL: TEST_DATABASE_URL,
         },
       },
     }),

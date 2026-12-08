@@ -1,13 +1,14 @@
-import { env } from "cloudflare:workers";
 import { seedCompany } from "../scripts/seed-company.js";
 import { withDb } from "../src/db/client.js";
+import { TEST_OWNER_URL } from "./test-database.js";
 
 // Test companies get their sales data the same way a real one does: the seed script
 // copies the demo company's spreadsheet and normalized rows into them. Each test signs up
 // fresh users, so every test company has its own new ID and tests can't collide, even
-// though all the test files share one Postgres.
+// though all the test files share one Postgres. Like the real seed script, it runs as the
+// owner: the connector role the Worker uses can't read the demo company's staging copies.
 export async function seedTestCompany(orgId: string): Promise<void> {
-  await seedCompany(env.DATABASE_URL, orgId);
+  await seedCompany(TEST_OWNER_URL, orgId);
 }
 
 export const SECRET_CUSTOMER = "Zebra Secret Wholesale";
@@ -16,7 +17,8 @@ export const SECRET_PRODUCT = "Zebra Secret Truffles";
 // Gives one company a customer, a product and a big order that only it has, plus a row
 // in its spreadsheet, so a test can check that no other company ever sees them.
 export async function addSecretSale(orgId: string): Promise<void> {
-  await withDb(env, async (db) => {
+  // As the owner too: the connector can't write the staging spreadsheet.
+  await withDb({ connectionString: TEST_OWNER_URL }, async (db) => {
     await db.query(
       `with customer as (
          insert into customers (org_id, name, email, city)

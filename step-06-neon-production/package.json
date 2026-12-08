@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "node --env-file=.env.dev node_modules/wrangler/bin/wrangler.js dev",
     "deploy": "wrangler deploy",
     "typecheck": "wrangler types && tsc && tsc -p test",
     "test": "vitest run && vitest run --config vitest.node.config.ts",
@@ -13,6 +13,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-06-auth --remote",
     "neon:migrate:dev": "node --env-file=.env.dev scripts/migrate.ts",
     "neon:migrate:step": "node --env-file=.env.step-06 scripts/migrate.ts",
+    "neon:connector:dev": "node --env-file=.env.dev scripts/set-connector-password.ts",
+    "neon:connector:step": "node --env-file=.env.step-06 scripts/set-connector-password.ts",
     "neon:seed:dev": "node --env-file=.env.dev scripts/seed-company.ts",
     "neon:seed:step": "node --env-file=.env.step-06 scripts/seed-company.ts",
     "db:test:up": "docker run -d --name learn-mcp-step-06-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=stockroom_test -p 54326:5432 postgres:18",

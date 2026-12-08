@@ -3,29 +3,50 @@
 // migrated from scratch, so every run starts from the same schema and no test ever
 // touches a Neon branch. A real database, not a mock, because a mock can't catch a wrong
 // SQL statement.
+//
+// It sets up the same two roles as Neon (see test/test-database.ts): an owner that runs
+// the migrations, and the connector role the Worker uses, given its test password here,
+// as scripts/set-connector-password.ts does on a Neon branch.
 import pg from "pg";
 import { migrate } from "../scripts/migrate.js";
-import { TEST_DATABASE_URL } from "./test-database.js";
+import { setConnectorPassword } from "../scripts/set-connector-password.js";
+import { TEST_ADMIN_URL, TEST_CONNECTOR_URL, TEST_OWNER_URL } from "./test-database.js";
 
 export default async function setup(): Promise<void> {
-  const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  const client = new pg.Client({ connectionString: TEST_ADMIN_URL });
   try {
     await client.connect();
   } catch (error) {
     throw new Error(
-      `Can't reach the test Postgres at ${TEST_DATABASE_URL}. Start Docker Desktop, then run ` +
+      `Can't reach the test Postgres at ${TEST_ADMIN_URL}. Start Docker Desktop, then run ` +
         `"npm run db:test:up". (${String(error)})`,
       { cause: error },
     );
   }
   try {
-    // Throw away whatever the last run left behind, including its schema_migrations.
+    // The owner: no superuser and no BYPASSRLS, but it may create the connector role,
+    // like neondb_owner on Neon. Roles outlive the wipe below, so create it only once.
+    await client.query(`
+      do $$
+      begin
+        if not exists (select from pg_roles where rolname = 'stockroom_owner') then
+          create role stockroom_owner with login password 'owner-test-only'
+            nosuperuser createrole nocreatedb nobypassrls;
+        end if;
+      end
+      $$`);
+
+    // Throw away whatever the last run left behind, including its schema_migrations,
+    // and hand the fresh public schema to the owner, as Neon does.
     await client.query("drop schema if exists staging cascade");
     await client.query("drop schema public cascade");
-    await client.query("create schema public");
+    await client.query("create schema public authorization stockroom_owner");
+    // Migration 0001 creates the staging schema, which needs CREATE on the database.
+    await client.query("grant create on database stockroom_test to stockroom_owner");
   } finally {
     await client.end();
   }
 
-  await migrate(TEST_DATABASE_URL);
+  await migrate(TEST_OWNER_URL);
+  await setConnectorPassword(TEST_OWNER_URL, new URL(TEST_CONNECTOR_URL).password);
 }

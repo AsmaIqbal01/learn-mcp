@@ -1,13 +1,17 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client.js";
+import { TEST_OWNER_URL } from "./test-database.js";
 
 // These run inside the Workers runtime, like production, against the run's own Postgres
-// (test/global-setup.ts), so they prove pg really connects from a Worker.
+// (test/global-setup.ts), so they prove pg really connects from a Worker. env.HYPERDRIVE
+// is the Worker's own path, as the connector role; OWNER reads the staging copies the
+// connector isn't allowed to see.
+const OWNER = { connectionString: TEST_OWNER_URL };
 
 describe("withDb", () => {
   it("connects from the Worker and runs a query", async () => {
-    const value = await withDb(env, async (db) => {
+    const value = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query<{ answer: number }>("select 41 + 1 as answer");
       return rows[0]?.answer;
     });
@@ -15,7 +19,7 @@ describe("withDb", () => {
   });
 
   it("sees the schema the migration runner created", async () => {
-    const exists = await withDb(env, async (db) => {
+    const exists = await withDb(env.HYPERDRIVE, async (db) => {
       const { rows } = await db.query<{ table: string | null }>("select to_regclass('public.schema_migrations') as table");
       return rows[0]?.table;
     });
@@ -28,12 +32,12 @@ describe("withDb", () => {
     // crashing the request (Vitest would fail the run on an unhandled error), and the
     // caller gets an ordinary rejection it can turn into a tool error.
     await expect(
-      withDb(env, (db) => db.query("select pg_terminate_backend(pg_backend_pid())")),
+      withDb(env.HYPERDRIVE, (db) => db.query("select pg_terminate_backend(pg_backend_pid())")),
     ).rejects.toThrow();
   });
 
   it("loads the flat spreadsheet with the problems the next migrations fix", async () => {
-    const stats = await withDb(env, async (db) => {
+    const stats = await withDb(OWNER, async (db) => {
       const { rows } = await db.query<{
         rows: number;
         orders: number;
@@ -66,7 +70,7 @@ describe("withDb", () => {
   });
 
   it("normalizes to 3NF without losing a line, a unit or a penny", async () => {
-    const stats = await withDb(env, async (db) => {
+    const stats = await withDb(OWNER, async (db) => {
       // The demo company only, as in the test above: other files add their own companies.
       const { rows } = await db.query<Record<string, string | number>>(`
         select (select count(*)::int from staging.sales_1nf where org_id = 'demo')                    as lines_1nf,
@@ -96,7 +100,7 @@ describe("withDb", () => {
   it("refuses a row of one company that points at another company's row", async () => {
     // The company is in every key, so the foreign key itself refuses this, whatever the
     // code does. Rolled back, because other test files share this database.
-    const error = await withDb(env, async (db) => {
+    const error = await withDb(env.HYPERDRIVE, async (db) => {
       await db.query("begin");
       try {
         await db.query(
@@ -117,7 +121,7 @@ describe("withDb", () => {
   it("rejects cleanly when the database can't be reached", async () => {
     // Port 1 has no Postgres behind it.
     await expect(
-      withDb({ DATABASE_URL: "postgres://nobody:nothing@localhost:1/none" }, async () => "unreachable"),
+      withDb({ connectionString: "postgres://nobody:nothing@localhost:1/none" }, async () => "unreachable"),
     ).rejects.toThrow();
   });
 });

@@ -7,8 +7,7 @@
   // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-12-08",
-  // No KV notes store any more: step 5 replaced the notes tools with sales data in Neon
-  // Postgres, reached through the DATABASE_URL secret (.dev.vars locally).
+  // The business database: Neon Postgres, reached through Hyperdrive (below).
   //
   // The auth database: Better Auth's users, sessions, OAuth clients, companies and
   // members, and nothing else (business data goes to Neon from step 5). The code reads
@@ -29,6 +28,21 @@
   "vars": {
     "BETTER_AUTH_URL": "https://learn-mcp-step-06.asma-mcp.workers.dev"
   },
+  // The business database, through Cloudflare Hyperdrive, which pools connections to the
+  // step-06 Neon branch. The code reads env.HYPERDRIVE.connectionString (src/db/client.ts).
+  // The config was created with --caching-disabled: Hyperdrive's query cache doesn't see
+  // which company a transaction set, so it could hand one company's rows to another.
+  // It logs in as the connector role (migration 0006), with the branch's DIRECT string:
+  // Hyperdrive does its own pooling, so it doesn't go through Neon's pooler.
+  // No connection string or password here. Locally, wrangler dev reads one from
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.dev (the dev branch);
+  // the tests use the local Docker Postgres (vitest.config.ts).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE-WITH-ID-FROM-wrangler-hyperdrive-create"
+    }
+  ],
   // Workers logs, so you can see each request in the Cloudflare dashboard.
   "observability": {
     "enabled": true

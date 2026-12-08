@@ -8,7 +8,6 @@ BETTER_AUTH_SECRET=replace-with-a-random-value
 # Overrides the deployed URL in wrangler.jsonc while you run the Worker locally.
 BETTER_AUTH_URL=http://localhost:8787
 
-# The business database the Worker reads: your Neon step-06 branch, using the POOLED
-# connection string (its host contains "-pooler"). Copy it from Neon's Connect dialog.
-# In production it is a Wrangler secret instead:  npx wrangler secret put DATABASE_URL
-DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require
+# The business database is no longer here: the Worker reaches it through the HYPERDRIVE
+# binding. For `npm run dev`, its local connection string (the step-06-dev branch, as the
+# connector role) goes in .env.dev; see .env.example.
