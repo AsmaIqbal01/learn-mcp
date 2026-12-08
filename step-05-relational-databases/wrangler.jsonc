@@ -7,15 +7,9 @@
   // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-12-06",
-  // The notes store. The code reads it as env.NOTES. For now "id" is still step 4's namespace
-  // learn-mcp-step-04-notes: step 5 replaces the notes tools and this binding with Neon. wrangler dev and
-  // the tests still use a local copy, so local testing never touches the real notes.
-  "kv_namespaces": [
-    {
-      "binding": "NOTES",
-      "id": "6aa5eb289a4542db8422b7610f52c2ce"
-    }
-  ],
+  // No KV notes store any more: step 5 replaced the notes tools with sales data in Neon
+  // Postgres, reached through the DATABASE_URL secret (.dev.vars locally).
+  //
   // The auth database: Better Auth's users, sessions, OAuth clients, companies and
   // members, and nothing else (business data goes to Neon from step 5). The code reads
   // it as env.AUTH_DB. Migrations live in ./migrations and are applied with

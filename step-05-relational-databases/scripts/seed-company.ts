@@ -19,6 +19,7 @@ const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const DEMO = "demo";
 
 export interface SeedResult {
+  spreadsheetRows: number;
   categories: number;
   customers: number;
   products: number;
@@ -31,10 +32,28 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
   if (orgId === DEMO) throw new Error(`"${DEMO}" is the demo company itself. Give your own company's ID.`);
 
   const client = new pg.Client({ connectionString });
+  // As in withDb (src/db/client.ts): without a listener, a connection error emitted after
+  // the work is done (the tests run this inside the Workers runtime, where closing the
+  // socket can raise one) becomes an unhandled rejection. Any error during the work
+  // still rejects the query in flight, so it still fails the seed.
+  client.on("error", (error) => console.error(`seed: database connection error: ${String(error)}`));
   await client.connect();
   try {
     // One transaction: the company gets all of the demo data or none of it.
     await client.query("begin");
+
+    // The spreadsheet itself, so compare_designs can set this company's spreadsheet
+    // beside its own normalized tables. Same row numbers, this company's org_id.
+    const spreadsheetRows = await client.query(
+      `insert into staging.flat_sales
+         (row_no, org_id, order_no, order_date, customer_name, customer_email, customer_city,
+          product_name, product_category, unit_price, quantity)
+       select row_no, $1, order_no, order_date, customer_name, customer_email, customer_city,
+              product_name, product_category, unit_price, quantity
+       from staging.flat_sales where org_id = $2
+       on conflict (org_id, row_no) do nothing`,
+      [orgId, DEMO],
+    );
 
     // Parents first. Each child finds its new parent by the parent's natural key, because
     // the new company's rows get new generated IDs. $1 is the target company, $2 the demo.
@@ -97,6 +116,7 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
 
     await client.query("commit");
     return {
+      spreadsheetRows: spreadsheetRows.rowCount ?? 0,
       categories: categories.rowCount ?? 0,
       customers: customers.rowCount ?? 0,
       products: products.rowCount ?? 0,

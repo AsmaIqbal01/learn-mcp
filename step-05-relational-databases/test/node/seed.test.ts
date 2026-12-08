@@ -51,6 +51,7 @@ afterAll(async () => {
 describe("the seed script", () => {
   it("copies every demo row into the company, then adds nothing on a second run", async () => {
     expect(await seedCompany(dbUrl, "org_seed_a")).toEqual({
+      spreadsheetRows: 256,
       categories: 4,
       customers: 9,
       products: 13,
@@ -58,6 +59,7 @@ describe("the seed script", () => {
       orderItems: 260,
     });
     expect(await seedCompany(dbUrl, "org_seed_a")).toEqual({
+      spreadsheetRows: 0,
       categories: 0,
       customers: 0,
       products: 0,

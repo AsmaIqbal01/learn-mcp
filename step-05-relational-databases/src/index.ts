@@ -15,19 +15,9 @@ const AUTH_PATH = "/api/auth/";
 // Created once, when the Worker starts. This is safe because the handler holds no
 // request data: it only remembers the factory, which it calls fresh for each request.
 //
-// When a tool creates or deletes a note, the server calls handler.notify, which sends
-// notifications/resources/list_changed to every subscriptions/listen stream open on this
-// handler. The handler keeps those streams in this copy of the Worker's memory, so a
-// client listening on another copy isn't told; it still sees the change the next time it
-// lists resources. Referring to handler inside the factory is fine: the factory only
-// runs per request, long after this line has finished.
-//
 // The factory gets the request's authInfo, which the token check filled in, and builds
 // that request's server for exactly that caller.
-const handler = createMcpHandler(
-  ({ authInfo }) => createServer(identityFrom(authInfo), () => handler.notify.resourcesChanged()),
-  { route: MCP_PATH },
-);
+const handler = createMcpHandler(({ authInfo }) => createServer(identityFrom(authInfo)), { route: MCP_PATH });
 
 // /mcp behind the token check (src/auth/protect.ts). A request reaches the MCP handler
 // only with a valid token and a current membership, and carries the caller's identity

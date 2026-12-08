@@ -1,4 +1,4 @@
-Live `/mcp` URL: _(add once step 5 is deployed: https://learn-mcp-step-05.asma-mcp.workers.dev/mcp)_
+Live `/mcp` URL: https://learn-mcp-step-05.asma-mcp.workers.dev/mcp
 
 # Step 05 notes
 
@@ -8,7 +8,8 @@ Live `/mcp` URL: _(add once step 5 is deployed: https://learn-mcp-step-05.asma-m
 - **Neon branches.** `step-05` (what the deployed Worker uses) and `step-05-dev` (made from it, to experiment on), in project `wild-frog-39088978`. Step 6 branches from `step-05`, so it can never break this step.
 - **A migration runner** (`scripts/migrate.ts`). It applies `db/migrations/NNNN_*.sql` in order, each file in its own transaction, records them in `schema_migrations`, refuses to run if an applied file was edited, and takes a lock so two runs can't overlap. It uses the owner's direct connection string from `.env.dev` / `.env.step-05`; the Worker never has it.
 - **The sales data**, in four migrations: the flat spreadsheet (0001), then 1NF (0002), 2NF (0003) and 3NF (0004).
-- **A seed script** (`scripts/seed-company.ts`) that copies the demo company's data into my own company.
+- **A seed script** (`scripts/seed-company.ts`) that copies the demo company's data, spreadsheet included, into my own company.
+- **Three read-only sales tools** in place of the KV notes tools (the notes code, its resource and prompt, and the `NOTES` binding are gone). See [The tools](#the-tools).
 - **Tests against a real Postgres** (Docker, `postgres:18`, the same major version as Neon's 18.7), not a mock.
 
 ## The spreadsheet and its anomalies
@@ -143,7 +144,34 @@ The demo data belongs to company `demo`. The tools will show the signed-in user'
 
 The seed runs in one transaction and matches rows by natural key, so running it twice adds nothing.
 
-My company (local sign-in database): "Umama's company", ID `1ZemwEf5kIOqraskWXhm9K5W7wyl4Zjw`, me as admin. Seeded on `step-05-dev` on 7 December 2026: 4 categories, 9 customers, 13 products, 124 orders and 260 order items, 7222.21 of revenue, the same as `demo`. The deployed server has its own sign-in database, so it will give me a different company ID to seed on `step-05`.
+My company (local sign-in database): "Umama's company", ID `1ZemwEf5kIOqraskWXhm9K5W7wyl4Zjw`, me as admin. Seeded on `step-05-dev` on 7 December 2026: 4 categories, 9 customers, 13 products, 124 orders and 260 order items, 7222.21 of revenue, the same as `demo`. Seeded again on 8 December after migration 0005, which added its own copy of the spreadsheet (256 rows) and nothing else. The deployed server has its own sign-in database, so it will give me a different company ID to seed on `step-05`.
+
+## The tools
+
+All three are read-only (`readOnlyHint: true`), take the company only from the verified token, and refuse any argument they don't define (strict input schemas), so a model can't pass SQL, a table name or a company ID.
+
+| Tool | What it does |
+|---|---|
+| `describe_schema` | The five tables: purpose, columns and types, primary and foreign keys, unique and check rules (read from Postgres's own catalog, so they can't drift from the migrations), and how many rows **my company** has in each. |
+| `answer_business_question` | One of ten fixed, parameterized questions: `monthly_revenue`, `top_products`, `top_customers`, `revenue_by_category`, `average_order_value`, `sales_by_city`, `repeat_customers`, `products_never_sold`, `lapsed_customers`, `price_changes`. Optional `from`/`to` dates and a row `limit`; `truncated` says when there's more. Money comes back as text ("7222.21") so no cent is lost. |
+| `compare_designs` | One of three questions (`customer_details`, `revenue_by_category`, `product_list`) asked of both my company's old spreadsheet and the normalized tables, with each difference explained: Bluebell's two cities, the revenue the spreadsheet can't add up, the cells holding several products, and the prices kept on purpose. |
+
+`list_company_members` (admins only) stays from step 4.
+
+How the company is enforced: every query on a business table goes through `companyQuery()` in `src/sales/db.ts`, which always passes the caller's company as `$1`, and every statement filters on `org_id = $1` and joins on `org_id` as well as the ID. Step 6 adds row-level security so the database enforces it too.
+
+Migration **0005** puts the company into `staging.flat_sales`'s key (it was `row_no` alone in 0001, which only worked while `demo` owned every row), so each company can have its own spreadsheet.
+
+## Tenant isolation at this step
+
+`test/isolation.test.ts` gives company B a secret customer, product, order and spreadsheet row ("Zebra Secret …"), then, for both an admin and a member of company A, runs **all ten questions and all three comparisons** and checks none mentions it. It also checks that:
+
+- company B does see its own secret sale (so the checks above aren't passing on empty data);
+- two people in the same company get the same answers (sales are company data, not personal data);
+- `describe_schema` counts only the caller's own rows;
+- a company ID smuggled into a tool argument is refused;
+- a valid token naming a company the user doesn't belong to is refused with 403 before any tool runs;
+- a new company with no sales gets empty answers, not someone else's.
 
 ## Running the migrations
 
@@ -160,6 +188,10 @@ Never edit a migration once it has run on a branch; put the change in a new numb
 - `test/db.test.ts` (Workers runtime, against the Docker Postgres the run owns): `withDb` connects and survives a dropped connection; the flat table has 256 rows, 3 multi-product cells and Bluebell's two cities; 3NF keeps all 260 lines and 7222.21 of revenue; a cross-company foreign key is refused.
 - `test/node/migrate.test.ts`: order, run-once, rollback of a failing file, refusal of an edited file.
 - `test/node/seed.test.ts`: the seed copies every row, adds nothing a second time, never links to the demo's rows, and refuses `demo` and malformed IDs.
+- `test/sales.test.ts`: the tool list (three read-only sales tools, no notes tools); `describe_schema` puts `org_id` first in every key; all ten questions answer; monthly revenue adds up to 7222.21; periods, limits and `truncated` work; bad dates, backwards periods, unknown questions and SQL arguments are refused; `compare_designs` finds Bluebell's cities, the list cells and the price changes, and says so when a company has no spreadsheet.
+- `test/isolation.test.ts`: see above.
+
+On this computer the full suite can run out of memory when every test file runs at once. `npx vitest run --maxWorkers=1` runs them one at a time: 87 passed, plus 6 in the Node suite (8 December 2026).
 
 ## Decisions and deviations
 
@@ -169,6 +201,10 @@ Never edit a migration once it has run on a branch; put the change in a new numb
 - **Staging tables kept** (`staging.*`), so a later tool can compare the flat and normalized designs.
 - **Bluebell's city**: the latest order wins. A real client should confirm this.
 - **Local test runs** can fail with `Scrypt failed` or timeouts when the computer is low on memory (it has 3.9 GB). Those aren't code failures; closing programs and rerunning fixes them.
+
+## Issues found in testing
+
+- **Claude chose the wrong tool for the two-cities question.** Asked why the old spreadsheet showed a customer in two different cities, Claude called `answer_business_question` instead of `compare_designs`. It only used `compare_designs` once I named the tool in the prompt. The tool descriptions are unchanged for now; this is to fix and retest.
 
 ## Practice questions
 

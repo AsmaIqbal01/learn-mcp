@@ -41,7 +41,6 @@ describe("withDb", () => {
         last_day: string;
         multi_product_rows: number;
         bluebell_cities: number;
-        orgs: string[];
       }>(`
         select count(*)::int                                                     as rows,
                count(distinct order_no)::int                                     as orders,
@@ -49,9 +48,11 @@ describe("withDb", () => {
                max(order_date)::text                                             as last_day,
                (count(*) filter (where product_name like '%;%'))::int            as multi_product_rows,
                (count(distinct customer_city)
-                  filter (where customer_name = 'Bluebell Pharmacy'))::int       as bluebell_cities,
-               array_agg(distinct org_id)                                        as orgs
-        from staging.flat_sales`);
+                  filter (where customer_name = 'Bluebell Pharmacy'))::int       as bluebell_cities
+        from staging.flat_sales
+        -- Only the demo company's rows: other test files seed their own companies into
+        -- this same database, in any order.
+        where org_id = 'demo'`);
       return rows[0];
     });
     expect(stats).toEqual({
@@ -61,22 +62,22 @@ describe("withDb", () => {
       last_day: "2026-11-30",
       multi_product_rows: 3, // not even 1NF
       bluebell_cities: 2, // the update anomaly, already happened
-      orgs: ["demo"],
     });
   });
 
   it("normalizes to 3NF without losing a line, a unit or a penny", async () => {
     const stats = await withDb(env, async (db) => {
+      // The demo company only, as in the test above: other files add their own companies.
       const { rows } = await db.query<Record<string, string | number>>(`
-        select (select count(*)::int from staging.sales_1nf)                     as lines_1nf,
-               (select count(*)::int from order_items)                           as order_items,
-               (select count(*)::int from orders)                                as orders,
-               (select count(*)::int from customers)                             as customers,
-               (select count(*)::int from products)                              as products,
-               (select count(*)::int from categories)                            as categories,
-               (select sum(unit_price * quantity)::text from staging.sales_1nf)  as revenue_1nf,
-               (select sum(unit_price * quantity)::text from order_items)        as revenue_final,
-               (select city from customers where name = 'Bluebell Pharmacy')     as bluebell_city`);
+        select (select count(*)::int from staging.sales_1nf where org_id = 'demo')                    as lines_1nf,
+               (select count(*)::int from order_items where org_id = 'demo')                          as order_items,
+               (select count(*)::int from orders where org_id = 'demo')                               as orders,
+               (select count(*)::int from customers where org_id = 'demo')                            as customers,
+               (select count(*)::int from products where org_id = 'demo')                             as products,
+               (select count(*)::int from categories where org_id = 'demo')                           as categories,
+               (select sum(unit_price * quantity)::text from staging.sales_1nf where org_id = 'demo') as revenue_1nf,
+               (select sum(unit_price * quantity)::text from order_items where org_id = 'demo')       as revenue_final,
+               (select city from customers where org_id = 'demo' and name = 'Bluebell Pharmacy')      as bluebell_city`);
       return rows[0];
     });
     expect(stats).toEqual({

@@ -37,5 +37,8 @@ export default defineConfig({
     // The first run bundles the agents package for the Workers runtime, which can
     // take longer than Vitest's default 5 seconds.
     testTimeout: 30_000,
+    // Setup hooks sign up users (a deliberately slow password hash each) and seed whole
+    // companies of sales data, which takes longer than Vitest's default 10 seconds.
+    hookTimeout: 30_000,
   },
 });

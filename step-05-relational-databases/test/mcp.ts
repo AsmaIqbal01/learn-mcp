@@ -1,4 +1,4 @@
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { expect } from "vitest";
 
 const PROTOCOL_VERSION = "2026-07-28";
@@ -7,13 +7,6 @@ export interface ToolResult {
   isError?: boolean;
   content: { type: string; text: string }[];
   structuredContent?: Record<string, unknown>;
-}
-
-// The tests share one local KV namespace, so each test file empties it before every
-// test: each test then starts from no notes and can't depend on another.
-export async function resetNotes(): Promise<void> {
-  const { keys } = await env.NOTES.list();
-  await Promise.all(keys.map((key) => env.NOTES.delete(key.name)));
 }
 
 // The access token rpc() and callTool() send, like a connected client. Each test file

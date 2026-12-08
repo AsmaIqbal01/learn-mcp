@@ -182,7 +182,7 @@ export async function consentPage(request: Request): Promise<Response> {
 
   return page(
     "Allow access",
-    `<h1>Allow access to your Stockroom notes?</h1>
+    `<h1>Allow access to your Stockroom sales data?</h1>
 <p><strong>${escapeHtml(name)}</strong> wants to use this server for you. ${vouchedBy}</p>
 <p>After you allow, you'll be sent back to <strong>${escapeHtml(returnTo)}</strong>.
 If that isn't the AI app you were connecting, click Deny.</p>

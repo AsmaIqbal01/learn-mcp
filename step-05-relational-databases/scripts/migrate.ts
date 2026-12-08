@@ -31,6 +31,9 @@ export interface MigrateResult {
 export async function migrate(connectionString: string, dir: string = DEFAULT_DIR): Promise<MigrateResult> {
   const files = (await readdir(dir)).filter((name) => MIGRATION_FILE.test(name)).sort();
   const client = new pg.Client({ connectionString });
+  // A dropped connection is logged instead of crashing with an unhandled error event; the
+  // query in flight still rejects, so the migration still fails and rolls back.
+  client.on("error", (error) => console.error(`migrate: database connection error: ${String(error)}`));
   await client.connect();
 
   try {

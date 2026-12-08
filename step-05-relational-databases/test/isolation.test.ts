@@ -1,81 +1,107 @@
-import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
-import { addMemberTo, signUpTestUser, type TestUser } from "./auth.js";
-import { callTool, resetNotes, rpc, useToken } from "./mcp.js";
+import { exports } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { COMPARISON_NAMES } from "../src/sales/compare.js";
+import { QUESTION_NAMES } from "../src/sales/questions.js";
+import { accessToken, addMemberTo, signUpTestUser, type TestUser } from "./auth.js";
+import { callTool, mcpRequest, useToken } from "./mcp.js";
+import { addSecretSale, SECRET_CUSTOMER, SECRET_PRODUCT, seedTestCompany } from "./sales.js";
 
-// Each user sees and changes only their own notes, even inside the same company, and
-// only admins can list a company's members.
-
-beforeEach(resetNotes);
+// Sales data is company data: everyone in a company sees that company's sales, and no
+// one sees another company's. Only admins can list a company's members.
 
 async function as<T>(user: TestUser, work: () => Promise<T>): Promise<T> {
   useToken(user.token);
   return work();
 }
 
-async function createNoteAs(user: TestUser, title: string): Promise<string> {
-  const result = await as(user, () => callTool("create_note", { title, body: `${title}, private to its author.` }));
-  expect(result.isError).toBeFalsy();
-  return (result.structuredContent as { id: string }).id;
-}
+describe("sales are private to their company", () => {
+  let alice: TestUser; // company A, admin
+  let carol: TestUser; // company A, member
+  let bob: TestUser; // company B, which has a secret customer and product
 
-describe("notes are private to their author", () => {
-  let alice: TestUser;
-  let bob: TestUser; // a different company
-  let carol: TestUser; // Alice's company, a different user
-  let aliceNote: string;
-
-  beforeEach(async () => {
+  beforeAll(async () => {
     alice = await signUpTestUser("Alice");
-    bob = await signUpTestUser("Bob");
     carol = await addMemberTo(alice, "Carol");
-    aliceNote = await createNoteAs(alice, "Alice's pricing call");
+    bob = await signUpTestUser("Bob");
+    await seedTestCompany(alice.orgId);
+    await seedTestCompany(bob.orgId);
+    await addSecretSale(bob.orgId);
   });
 
-  it("stores the note under the author's company and user", async () => {
-    const { keys } = await env.NOTES.list({ prefix: `org:${alice.orgId}:user:${alice.userId}:note:` });
-    expect(keys.map((key) => key.name)).toEqual([`org:${alice.orgId}:user:${alice.userId}:note:${aliceNote}`]);
-  });
-
-  for (const [who, other] of [
-    ["a user in another company", () => bob],
-    ["another user in the same company", () => carol],
+  // Every question and comparison, for both people in company A: none may mention
+  // company B's secret customer or product.
+  for (const [who, user] of [
+    ["an admin of another company", () => alice],
+    ["a member of another company", () => carol],
   ] as const) {
     describe(who, () => {
-      it("can't read the note, even with its ID", async () => {
-        const result = await as(other(), () => callTool("get_note", { id: aliceNote }));
-        expect(result.isError).toBe(true);
-        expect(result.content[0]!.text).toContain("No note has the ID");
-        expect(JSON.stringify(result)).not.toContain("pricing call");
-      });
+      for (const question of QUESTION_NAMES) {
+        it(`never sees the other company's sales in ${question}`, async () => {
+          const result = await as(user(), () => callTool("answer_business_question", { question, limit: 100 }));
+          expect(result.isError).toBeFalsy();
+          expect(JSON.stringify(result)).not.toContain("Zebra");
+        });
+      }
 
-      it("doesn't see it in list_notes", async () => {
-        const result = await as(other(), () => callTool("list_notes", {}));
-        expect((result.structuredContent as { notes: unknown[] }).notes).toEqual([]);
-      });
-
-      it("can't read it as a note:// resource", async () => {
-        const body = await as(other(), () => rpc("resources/read", { uri: `note://${aliceNote}` }));
-        expect(body.error).toBeDefined();
-        expect(JSON.stringify(body)).not.toContain("pricing call");
-      });
-
-      it("can't delete it, and it is still there for Alice", async () => {
-        const result = await as(other(), () => callTool("delete_note", { id: aliceNote }));
-        expect(result.isError).toBe(true);
-        const stillThere = await as(alice, () => callTool("get_note", { id: aliceNote }));
-        expect(stillThere.isError).toBeFalsy();
-      });
+      for (const question of COMPARISON_NAMES) {
+        it(`never sees the other company's spreadsheet in compare_designs ${question}`, async () => {
+          const result = await as(user(), () => callTool("compare_designs", { question }));
+          expect(result.isError).toBeFalsy();
+          expect(JSON.stringify(result)).not.toContain("Zebra");
+        });
+      }
     });
   }
 
-  it("ignores a company or user ID smuggled into a tool argument", async () => {
-    const result = await as(bob, () =>
-      callTool("get_note", { id: aliceNote, orgId: alice.orgId, userId: alice.userId }),
+  it("shows the owning company its own secret sale, so the checks above aren't empty", async () => {
+    const result = await as(bob, () => callTool("answer_business_question", { question: "top_customers", limit: 1 }));
+    expect((result.structuredContent as { rows: { customer: string }[] }).rows[0]!.customer).toBe(SECRET_CUSTOMER);
+    const products = await as(bob, () => callTool("answer_business_question", { question: "top_products", limit: 1 }));
+    expect(JSON.stringify(products)).toContain(SECRET_PRODUCT);
+  });
+
+  it("gives two people in the same company the same answers", async () => {
+    const forAlice = await as(alice, () => callTool("answer_business_question", { question: "revenue_by_category" }));
+    const forCarol = await as(carol, () => callTool("answer_business_question", { question: "revenue_by_category" }));
+    expect(forCarol.structuredContent).toEqual(forAlice.structuredContent);
+  });
+
+  it("counts only the caller's own rows in describe_schema", async () => {
+    const counts = async (user: TestUser) => {
+      const result = await as(user, () => callTool("describe_schema", {}));
+      const { tables } = result.structuredContent as { tables: { name: string; rowsInYourCompany: number }[] };
+      return Object.fromEntries(tables.map((table) => [table.name, table.rowsInYourCompany]));
+    };
+    expect(await counts(alice)).toEqual({ customers: 9, categories: 4, products: 13, orders: 124, order_items: 260 });
+    expect(await counts(bob)).toEqual({ customers: 10, categories: 4, products: 14, orders: 125, order_items: 261 });
+  });
+
+  it("ignores a company ID smuggled into a tool argument", async () => {
+    const result = await as(alice, () =>
+      callTool("answer_business_question", { question: "top_customers", orgId: bob.orgId, org_id: bob.orgId }),
     );
     // Unknown arguments are refused by the strict input schema; they are never used.
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result)).not.toContain("pricing call");
+    expect(JSON.stringify(result)).not.toContain("Zebra");
+  });
+
+  it("refuses a token for a company the user doesn't belong to", async () => {
+    // Alice's own signature-valid token, but naming Bob's company: the membership check
+    // on every request refuses it before any tool runs.
+    const forged = await accessToken({ sub: alice.userId, org_id: bob.orgId });
+    const response = await exports.default.fetch(
+      mcpRequest("tools/call", { name: "answer_business_question", arguments: { question: "top_customers" } }, forged),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain("Zebra");
+  });
+
+  it("gives a new company with no sales empty answers, not someone else's", async () => {
+    const newcomer = await signUpTestUser("Newcomer");
+    const result = await as(newcomer, () => callTool("answer_business_question", { question: "top_customers" }));
+    expect(result.isError).toBeFalsy();
+    expect((result.structuredContent as { rows: unknown[] }).rows).toEqual([]);
+    expect(result.content[0]!.text).toContain("No rows");
   });
 });
 
