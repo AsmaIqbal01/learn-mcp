@@ -23,6 +23,8 @@ describe("row-level security", () => {
     const tables = await tenantTables();
     expect(tables.map((t) => t.name)).toEqual([
       "public.categories",
+      // Each company's settings (migration 0010).
+      "public.company_settings",
       "public.customers",
       "public.order_items",
       "public.orders",
@@ -53,9 +55,9 @@ describe("row-level security", () => {
         )
       ).rows,
     );
-    // One "for all" policy on each of the six business tables, and three on the tenants
-    // registry: read, register and move (migration 0009).
-    expect(policies).toHaveLength(9);
+    // One "for all" policy on each of the six business tables and on company_settings,
+    // and three on the tenants registry: read, register and move (migration 0009).
+    expect(policies).toHaveLength(10);
     for (const policy of policies) {
       const where = `${policy.table} (${policy.cmd})`;
       // Postgres gives a SELECT or DELETE policy only USING, and an INSERT policy only

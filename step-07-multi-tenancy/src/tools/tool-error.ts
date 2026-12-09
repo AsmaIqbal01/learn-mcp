@@ -31,3 +31,15 @@ export function storeFailure(tool: string, error: unknown, message: string) {
   );
   return toolError(message);
 }
+
+// The 403-style answer every admin-only tool gives a member. The role is read from the
+// membership table on this request (src/tenant/context.ts), so a demoted admin gets it on
+// their very next call. Returns null for an admin, so a tool can write:
+//   const refused = adminOnly(caller, "change the company's settings"); if (refused) return refused;
+export function adminOnly(caller: { role: string }, action: string) {
+  if (caller.role === "admin") return null;
+  return toolError(
+    `Forbidden (403): only company admins can ${action}, and your role in this company is "${caller.role}". ` +
+      "Ask a company admin to do it. Don't retry this tool.",
+  );
+}

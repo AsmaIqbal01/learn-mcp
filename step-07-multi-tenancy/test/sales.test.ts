@@ -18,20 +18,31 @@ beforeAll(async () => {
 type Rows = Record<string, string | number | null>[];
 
 describe("the tool list", () => {
-  it("offers the sales tools, all read-only except create_order, and no notes tools", async () => {
+  it("offers the sales and company tools, with the right annotations, and no notes tools", async () => {
     const body = await rpc("tools/list");
-    const tools = (body.result as { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] }).tools;
-    const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual([
-      "answer_business_question",
-      "compare_designs",
-      "create_order",
-      "describe_schema",
-      "get_sales_summary",
-      "list_company_members",
-      "list_orders",
-    ]);
-    for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(tool.name !== "create_order");
+    const tools = (body.result as { tools: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }[] })
+      .tools;
+    // [readOnlyHint, destructiveHint] for each tool. In MCP, "destructive" means more than
+    // adding: remove_member takes access away and update_company_settings overwrites the
+    // old values, while create_order and invite_member only add rows.
+    const expected: Record<string, [boolean, boolean]> = {
+      answer_business_question: [true, false],
+      compare_designs: [true, false],
+      create_order: [false, false],
+      describe_schema: [true, false],
+      get_company_settings: [true, false],
+      get_sales_summary: [true, false],
+      invite_member: [false, false],
+      list_company_members: [true, false],
+      list_my_companies: [true, false],
+      list_orders: [true, false],
+      remove_member: [false, true],
+      update_company_settings: [false, true],
+    };
+    expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(expected).sort());
+    for (const tool of tools) {
+      expect([tool.annotations?.readOnlyHint, tool.annotations?.destructiveHint ?? false], tool.name).toEqual(expected[tool.name]);
+    }
   });
 });
 

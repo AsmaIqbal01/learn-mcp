@@ -5,7 +5,7 @@ import {
 import { createMcpHandler } from "agents/mcp/server";
 import { auth } from "./auth/auth.js";
 import { tenantContextFrom } from "./tenant/context.js";
-import { consentPage, signInPage } from "./auth/pages.js";
+import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages.js";
 import { protectMcp, withMcpCors } from "./auth/protect.js";
 import { createServer } from "./server.js";
 
@@ -73,6 +73,8 @@ export default {
     // The pages the browser visits during sign-in (src/auth/pages.ts).
     if (pathname === "/sign-in" && request.method === "GET") return signInPage();
     if (pathname === "/consent" && request.method === "GET") return consentPage(request);
+    if (pathname === "/choose-company" && request.method === "GET") return chooseCompanyPage(request);
+    if (pathname === "/accept-invitation" && request.method === "GET") return acceptInvitationPage(request);
 
     return new Response(`This is an MCP server. Connect your MCP client to ${MCP_PATH}.\n`, {
       status: 404,

@@ -24,6 +24,9 @@ export interface AuthInputs {
   // Registers a company that was just created in the tenants registry (Neon), on the
   // shared tier (src/tenant/registry.ts). Left out by the CLI, which creates no companies.
   onCompanyCreated?: (orgId: string) => Promise<void>;
+  // The IDs of every company a user belongs to, for the company picker after sign-in.
+  // Left out by the CLI, which signs nobody in.
+  companiesOf?: (userId: string) => Promise<string[]>;
 }
 
 // The two roles this server knows. Better Auth also has "owner", which we don't use:
@@ -94,21 +97,12 @@ export function buildAuthOptions(inputs: AuthInputs) {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
 
-        // After sign-in, choose which company this connection is for. Step 4 gives
-        // each user one personal company, so there's nothing to pick yet and no page
-        // to show; the company comes from the session (set in databaseHooks below).
-        // The consent, and every token issued from it, is tied to that company.
-        postLogin: {
-          page: "/sign-in",
-          shouldRedirect: () => false,
-          consentReferenceId: ({ session }) => {
-            const orgId = session.activeOrganizationId;
-            if (typeof orgId !== "string" || orgId === "") {
-              throw new Error("The signed-in user has no company. Sign out and sign in again.");
-            }
-            return orgId;
-          },
-        },
+        // After sign-in, choose which company this connection is for. Someone in one
+        // company goes straight on. Someone in several is sent to /choose-company, which
+        // makes the chosen one the session's active company and continues the flow. The
+        // consent, and every token issued from it, is tied to that one company; to work
+        // in another, the user reconnects and chooses again (list_my_companies says so).
+        postLogin: companyPicker(inputs.companiesOf),
 
         // Puts the company into the access token as org_id. The server reads it from the
         // verified token, never from a tool argument, and still re-checks membership and
@@ -131,7 +125,8 @@ export function buildAuthOptions(inputs: AuthInputs) {
         // Whoever creates a company is its admin, so we only ever have member and admin.
         creatorRole: "admin",
         // Users can't create extra companies through the API. Each user gets one
-        // personal company when they sign up (below); invites come in a later step.
+        // personal company when they sign up (below), and joins others by invitation
+        // (invite_member, then /accept-invitation).
         allowUserToCreateOrganization: false,
       }),
     ],
@@ -161,6 +156,42 @@ export function buildAuthOptions(inputs: AuthInputs) {
       },
     },
   } satisfies BetterAuthOptions;
+}
+
+// The company picker's rules, for the OAuth provider's postLogin option. A function of
+// its own so the tests can check each rule without a browser.
+export function companyPicker(companiesOf: AuthInputs["companiesOf"]) {
+  return {
+    page: "/choose-company",
+    shouldRedirect: async ({ user, session, isContinuation }: PickerContext & { isContinuation: boolean }) => {
+      const companies = (await companiesOf?.(user.id)) ?? [];
+      if (companies.length <= 1) return false;
+      // Back from the picker: carry on only if the session's company really is one of the
+      // user's. The client decides to send the continue request, so it proves nothing by
+      // itself. Anything else shows the picker again, never a guess.
+      if (isContinuation) return !companies.includes(String(session.activeOrganizationId ?? ""));
+      // A fresh connection always asks, so reconnecting is how to switch companies.
+      return true;
+    },
+    consentReferenceId: async ({ user, session }: PickerContext) => {
+      const orgId = session.activeOrganizationId;
+      if (typeof orgId !== "string" || orgId === "") {
+        throw new Error("The signed-in user has no company. Sign out and sign in again.");
+      }
+      // Never tie a token to a company the user has left since this session began.
+      if (companiesOf && !(await companiesOf(user.id)).includes(orgId)) {
+        throw new Error("You aren't a member of that company any more. Connect again and choose another.");
+      }
+      return orgId;
+    },
+  };
+}
+
+// The parts of Better Auth's postLogin context the picker reads.
+interface PickerContext {
+  user: { id: string };
+  // activeOrganizationId is added by the organization plugin, so it is read as unknown.
+  session: Record<string, unknown>;
 }
 
 // Creates the company a new user starts with, makes them its admin, and registers it in

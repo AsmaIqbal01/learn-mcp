@@ -27,6 +27,7 @@ export interface SeedResult {
   products: number;
   orders: number;
   orderItems: number;
+  settings: number;
 }
 
 export async function seedCompany(connectionString: string, orgId: string): Promise<SeedResult> {
@@ -72,7 +73,8 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
             from order_items i
             join orders o   on o.org_id = i.org_id and o.order_id = i.order_id
             join products p on p.org_id = i.org_id and p.product_id = i.product_id
-            where i.org_id = $1::text) as order_items`,
+            where i.org_id = $1::text) as order_items,
+         (select to_jsonb(s) from company_settings s where s.org_id = $1::text) as settings`,
       [DEMO, orgId],
     );
     const json = (key: string) => JSON.stringify(demo?.[key] ?? []);
@@ -133,6 +135,16 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
       [orgId, json("order_items")],
     );
 
+    // The demo company's settings (migration 0010), unless the company already has its own.
+    const settings = await client.query(
+      `insert into company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, updated_by)
+       select $1::text, x.currency, x.fiscal_year_start_month, x.sales_threshold, 'seed'
+       from jsonb_populate_record(null::company_settings, $2::jsonb) as x
+       where jsonb_typeof($2::jsonb) = 'object'
+       on conflict (org_id) do nothing`,
+      [orgId, JSON.stringify(demo?.settings ?? null)],
+    );
+
     await client.query("commit");
     return {
       spreadsheetRows: spreadsheetRows.rowCount ?? 0,
@@ -141,6 +153,7 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
       products: products.rowCount ?? 0,
       orders: orders.rowCount ?? 0,
       orderItems: orderItems.rowCount ?? 0,
+      settings: settings.rowCount ?? 0,
     };
   } catch (error) {
     await client.query("rollback").catch(() => {});

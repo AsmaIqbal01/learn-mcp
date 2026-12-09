@@ -86,6 +86,26 @@ Today, `src/auth/protect.ts` builds an `Identity { userId, orgId, role }` from t
 - **Migrations.** `npm run neon:migrate:all:*` (`scripts/migrate-all.ts`) migrates the shared database and every dedicated one. It refuses to start if the registry names a database the `.env` file doesn't list, and it stops at the first failure.
 - **Cost.** One more Neon read per request, for the registry row. Not cached yet. If it ever matters, cache it in KV under `tenantKey(ctx, "tenant")`, and clear that key when a company moves.
 
+**Decided in prompt 5: settings, members and switching companies.**
+- **Settings** (`company_settings`, migration `0010`): currency, fiscal year start month and sales threshold.
+  - They live in the company's own database, under the same forced RLS. The Worker may read, insert and update them, but never delete them.
+  - No default is guessed. A company with no row gets a clear error, and an admin sets all three at once. Seeding copies the demo company's settings.
+  - They are cached in Workers KV under `tenantKey(ctx, "settings")` for at most 5 minutes, and the key is deleted on every update. Neon stays the only place they are written.
+  - A KV delete can take up to about a minute to reach every location, so another region may briefly see the old values. That is acceptable for settings.
+- **Members.** `invite_member` and `remove_member` are admin-only, and the role check runs inside each tool on every call.
+  - They write through Better Auth's adapter, because the organization plugin's HTTP endpoints need a browser session, not the connector's token.
+  - People are named by email, never by an ID, and the company is always the caller's own.
+  - Removing someone also deletes their consents and refresh tokens for this company only. Their next `/mcp` request is refused by the per-request membership check.
+  - An admin can't remove themselves, so a company always keeps at least one admin.
+- **Invitations: the limit, written down.** The server sends no email, and sign-up doesn't verify email addresses.
+  - The organization plugin accepts an invitation for a signed-in user whose email matches it, verified or not. The invitation ID is opaque and unguessable, and the plugin only skips verification for IDs like that.
+  - So the real check is **having the link plus signing in with the invited address**. The admin sends the link themselves.
+  - Someone who registers the invitee's address first *and* gets hold of the link could accept in their place.
+  - What closes this: a verified email (an email service plus `requireEmailVerificationOnInvitation: true`) or company SSO (prompt 6).
+- **Switching companies.** A token speaks for one company for its whole life.
+  - `list_my_companies` lists the user's companies and tells them to reconnect. No tool changes the company.
+  - On reconnect, someone in several companies always gets the company picker (`/choose-company`). Choosing sets the session's active company through the plugin, which checks membership. Better Auth checks again before consent, so a continue request for a company the user doesn't belong to shows the picker again instead of guessing.
+
 ## 4. Test results
 
 *To fill in after prompt 7, from `npm test`.*

@@ -6,7 +6,7 @@ import { COMPARISON_NAMES } from "../src/sales/compare.js";
 import { QUESTION_NAMES } from "../src/sales/questions.js";
 import { signUpTestUser, type TestUser } from "./auth.js";
 import { callTool, rpc, useToken } from "./mcp.js";
-import { tenantTables } from "./owner.js";
+import { asOwnerOf, tenantTables } from "./owner.js";
 import { addSecretSale, SECRET_CUSTOMER, SECRET_PRODUCT, seedTestCompany } from "./sales.js";
 
 // The data matrix (book lesson 19.12): act as company A against every table and every
@@ -21,7 +21,8 @@ let a: TestUser;
 let b: TestUser;
 
 // What only B has. None of it may ever appear in an answer to A.
-const B_ONLY = [SECRET_CUSTOMER, SECRET_PRODUCT, "SO-9999", "Zebraville", "secret@zebra.example"];
+// B's settings are made distinctive too (below), so a leaked settings row would show.
+const B_ONLY = [SECRET_CUSTOMER, SECRET_PRODUCT, "SO-9999", "Zebraville", "secret@zebra.example", "XAU", "987654.32"];
 
 beforeAll(async () => {
   a = await signUpTestUser("Matrix Asha");
@@ -29,6 +30,9 @@ beforeAll(async () => {
   await seedTestCompany(a.orgId);
   await seedTestCompany(b.orgId);
   await addSecretSale(b.orgId);
+  await asOwnerOf(b.orgId, (db) =>
+    db.query("update company_settings set currency = 'XAU', sales_threshold = 987654.32 where org_id = $1", [b.orgId]),
+  );
   useToken(a.token);
 });
 
@@ -62,8 +66,9 @@ async function attempt(db: Client, sql: string, params: unknown[] = []): Promise
 
 describe("data matrix: tables, as company A", () => {
   it("covers every table the Worker can read", async () => {
-    // The five business tables, staging.flat_sales, and the tenants registry (migration 0009).
-    expect((await tenantTables()).length).toBe(7);
+    // The five business tables, staging.flat_sales, the tenants registry (migration 0009)
+    // and company_settings (migration 0010).
+    expect((await tenantTables()).length).toBe(8);
   });
 
   it("reads only A's rows, and A has some in every table", async () => {
@@ -97,7 +102,7 @@ describe("data matrix: tables, as company A", () => {
     // were broken. A plain INSERT needs no read rights, so only WITH CHECK stands in the
     // way. The row is a copy of one of A's, relabelled as B's (OVERRIDING SYSTEM VALUE
     // keeps its generated ID, which is fine: the write is always rolled back).
-    for (const { name, canWrite } of await tenantTables()) {
+    for (const { name } of await tenantTables()) {
       const result = await asWorkerFor(a.orgId, (db) =>
         attempt(
           db,
@@ -108,22 +113,23 @@ describe("data matrix: tables, as company A", () => {
         ),
       );
       // 42501, insufficient privilege: refused by the policy's WITH CHECK, or, where the
-      // Worker may only read (canWrite false), by the missing grant. Any other code means
+      // Worker may only read, by the missing grant. Any other code means
       // the row got past the policy and only something later (a foreign key) stopped it.
-      expect({ ...result, canWrite }, name).toEqual({ code: "42501", rows: 0, canWrite });
+      expect(result, name).toEqual({ code: "42501", rows: 0 });
     }
   });
 
   it("can't change or delete B's rows (USING hides them: 0 rows touched)", async () => {
-    for (const { name, canWrite } of await tenantTables()) {
+    for (const { name, canUpdate, canDelete } of await tenantTables()) {
       const result = await asWorkerFor(a.orgId, async (db) => ({
         updated: await attempt(db, `update ${name} set org_id = org_id where org_id = $1`, [b.orgId]),
         deleted: await attempt(db, `delete from ${name} where org_id = $1`, [b.orgId]),
       }));
       // Where the Worker may write, the policy hides B's rows: the statement runs and
       // touches nothing. Where it may only read, the grant refuses the statement outright.
-      const expected = canWrite ? { code: null, rows: 0 } : { code: "42501", rows: 0 };
-      expect(result, name).toEqual({ updated: expected, deleted: expected });
+      const hidden = { code: null, rows: 0 };
+      const refused = { code: "42501", rows: 0 };
+      expect(result, name).toEqual({ updated: canUpdate ? hidden : refused, deleted: canDelete ? hidden : refused });
     }
   });
 });
@@ -142,6 +148,11 @@ describe("data matrix: tools, as company A", () => {
       { customerEmail: "stock@bluebellpharmacy.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] },
     ],
     list_company_members: [{}],
+    list_my_companies: [{}],
+    get_company_settings: [{}],
+    update_company_settings: [{ salesThreshold: 1234.5 }],
+    invite_member: [{ email: "new.person@example.test" }],
+    remove_member: [{ email: "secret@zebra.example" }],
   };
 
   it("has calls for every tool the server offers", async () => {

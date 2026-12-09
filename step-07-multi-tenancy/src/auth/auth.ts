@@ -18,5 +18,11 @@ export const auth = betterAuth(
     fetchClientMetadataResource,
     // Every new company starts on the shared tier (TENANCY.md).
     onCompanyCreated: registerSharedTenant,
+    companiesOf: async (userId) => {
+      const { results } = await env.AUTH_DB.prepare(`select "organizationId" as id from member where "userId" = ?1`)
+        .bind(userId)
+        .all<{ id: string }>();
+      return results.map((row) => row.id);
+    },
   }),
 );

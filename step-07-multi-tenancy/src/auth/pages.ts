@@ -59,10 +59,18 @@ form.addEventListener("submit", async (event) => {
     const result = creating
       ? await post("/api/auth/sign-up/email", { name: data.get("name"), email: data.get("email"), password: data.get("password") })
       : await post("/api/auth/sign-in/email", { email: data.get("email"), password: data.get("password") });
-    if (result.url) location.href = result.url;
-    else document.getElementById("error").textContent = "You're signed in. Go back to your AI app to finish connecting.";
+    afterSignIn(result);
   } catch (error) { showError(error); }
 });
+`;
+
+// What the sign-in page does next: inside an OAuth flow Better Auth says where to go
+// (the company picker or the consent page); outside one there's nowhere to go.
+const AFTER_SIGN_IN_OAUTH = `
+function afterSignIn(result) {
+  if (result.url) location.href = result.url;
+  else document.getElementById("error").textContent = "You're signed in. Go back to your AI app to finish connecting.";
+}
 `;
 
 // The consent page's text is built on the server (consentPage below), so the script only
@@ -88,7 +96,7 @@ button { margin-top: 1rem; padding: .55rem 1rem; font: inherit; cursor: pointer;
 #error { color: #cf222e; min-height: 1.2em; } code { word-break: break-all; }
 `;
 
-function page(title: string, body: string, script: string, status = 200): Response {
+function page(title: string, body: string, script: string, status = 200, data: Record<string, string> = {}): Response {
   // A fresh nonce per response: the Content-Security-Policy below lets only scripts
   // carrying it run, so injected script can't, and frame-ancestors 'none' stops another
   // site from framing the page to trick someone into clicking Allow.
@@ -101,7 +109,7 @@ function page(title: string, body: string, script: string, status = 200): Respon
 <title>${title} · Stockroom</title>
 <style>${STYLE}</style>
 </head>
-<body>
+<body${Object.entries(data).map(([key, value]) => ` data-${key}="${escapeHtml(value)}"`).join("")}>
 ${body}
 <p id="error" role="alert"></p>
 <script nonce="${nonce}">${SIGNED_QUERY_SCRIPT}${script}</script>
@@ -126,19 +134,147 @@ ${body}
   });
 }
 
-export function signInPage(): Response {
-  return page(
-    "Sign in",
-    `<h1>Sign in to Stockroom</h1>
-<form id="form">
+const SIGN_IN_FORM = `<form id="form">
   <div id="name-row" hidden><label for="name">Your name</label><input id="name" name="name" autocomplete="name"></div>
   <label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email">
   <label for="password">Password (at least 12 characters)</label>
   <input id="password" name="password" type="password" required minlength="12" autocomplete="current-password">
   <button id="submit" type="submit">Sign in</button>
 </form>
-<p><button id="toggle" class="link" type="button">Create an account</button></p>`,
-    SIGN_IN_SCRIPT,
+<p><button id="toggle" class="link" type="button">Create an account</button></p>`;
+
+export function signInPage(): Response {
+  return page("Sign in", `<h1>Sign in to Stockroom</h1>\n${SIGN_IN_FORM}`, AFTER_SIGN_IN_OAUTH + SIGN_IN_SCRIPT);
+}
+
+// --- Choosing a company (step 7) ---
+//
+// Shown after sign-in to someone who belongs to more than one company (postLogin in
+// options.ts). Each button makes that company the session's active one with the
+// organization plugin's own endpoint, which checks the membership, then resumes the
+// OAuth flow; Better Auth checks the choice again (shouldRedirect) before consent.
+const CHOOSE_SCRIPT = `
+async function postJson(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "Something went wrong. Try again.");
+  return data;
+}
+for (const button of document.querySelectorAll("button[data-org]")) {
+  button.addEventListener("click", async () => {
+    try {
+      await postJson("/api/auth/organization/set-active", { organizationId: button.dataset.org });
+      const result = await post("/api/auth/oauth2/continue", { postLogin: true });
+      if (result.url) location.href = result.url;
+    } catch (error) { showError(error); }
+  });
+}
+`;
+
+export async function chooseCompanyPage(request: Request): Promise<Response> {
+  const signed = signedOAuthQuery(new URL(request.url).searchParams);
+  const { secret } = await auth.$context;
+  if (signed === undefined || !(await verifyOAuthQueryParams(signed, secret))) {
+    return page("Link not valid", "<h1>This sign-in link isn't valid any more</h1><p>Go back to your AI app and connect again.</p>", "", 400);
+  }
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) {
+    return page("Sign in first", "<h1>Your sign-in has ended</h1><p>Go back to your AI app and connect again.</p>", "", 401);
+  }
+  const { results } = await env.AUTH_DB.prepare(
+    `select o.id, o.name, m.role from member m join organization o on o.id = m."organizationId"
+      where m."userId" = ?1 order by o.name, o.id`,
+  )
+    .bind(session.user.id)
+    .all<{ id: string; name: string; role: string }>();
+  const buttons = results
+    .map((c) => `<p><button type="button" data-org="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button> <small>${escapeHtml(c.role)}</small></p>`)
+    .join("\n");
+  return page(
+    "Choose a company",
+    `<h1>Which company is this connection for?</h1>
+<p>You belong to more than one company. Your AI app will work in the one you choose, and only that one.
+To work in another later, disconnect and connect again.</p>
+${buttons}`,
+    CHOOSE_SCRIPT,
+  );
+}
+
+// --- Accepting an invitation (step 7) ---
+//
+// The link invite_member hands to an admin: /accept-invitation?id=<invitation ID>. The
+// person signs in (or creates an account) with the invited email, then accepts with the
+// organization plugin's own endpoint, which checks that the invitation is still open and
+// that the signed-in email matches it. The server sends no email, so emails are not
+// verified: the unguessable link plus the matching email is the check (TENANCY.md).
+const ACCEPT_SCRIPT = `
+document.getElementById("accept")?.addEventListener("click", async () => {
+  try {
+    await post("/api/auth/organization/accept-invitation", { invitationId: document.body.dataset.invitation });
+    document.getElementById("accept").hidden = true;
+    document.getElementById("done").hidden = false;
+  } catch (error) { showError(error); }
+});
+document.getElementById("sign-out")?.addEventListener("click", async () => {
+  await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  location.reload();
+});
+`;
+const AFTER_SIGN_IN_RELOAD = `function afterSignIn() { location.reload(); }`;
+
+export async function acceptInvitationPage(request: Request): Promise<Response> {
+  const id = new URL(request.url).searchParams.get("id") ?? "";
+  const invitation = /^[A-Za-z0-9_-]{1,128}$/.test(id)
+    ? await env.AUTH_DB.prepare(
+        `select i.id, i.email, i.role, i.status, i."expiresAt", o.name as company
+           from invitation i join organization o on o.id = i."organizationId" where i.id = ?1 limit 1`,
+      )
+        .bind(id)
+        .first<{ id: string; email: string; role: string; status: string; expiresAt: string | number; company: string }>()
+    : null;
+  if (!invitation || invitation.status !== "pending" || new Date(invitation.expiresAt) < new Date()) {
+    return page(
+      "Invitation not valid",
+      "<h1>This invitation isn't valid any more</h1><p>It may have been accepted already or have expired. Ask the person who invited you for a new link.</p>",
+      "",
+      404,
+    );
+  }
+
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) {
+    // Nothing about the company until the person signs in with the right address.
+    return page(
+      "Accept invitation",
+      `<h1>You've been invited to a company on Stockroom</h1>
+<p>Sign in, or create an account, with the email address the invitation was sent to.</p>
+${SIGN_IN_FORM}`,
+      AFTER_SIGN_IN_RELOAD + SIGN_IN_SCRIPT,
+    );
+  }
+  if (session.user.email.toLowerCase() !== invitation.email.toLowerCase()) {
+    return page(
+      "Wrong account",
+      `<h1>This invitation is for a different email address</h1>
+<p>You're signed in as <strong>${escapeHtml(session.user.email)}</strong>. Sign out, then sign in with the address the invitation was sent to.</p>
+<button id="sign-out" type="button">Sign out</button>`,
+      ACCEPT_SCRIPT,
+    );
+  }
+  return page(
+    "Accept invitation",
+    `<h1>Join ${escapeHtml(invitation.company)}?</h1>
+<p>You've been invited as <strong>${escapeHtml(invitation.role ?? "member")}</strong>.</p>
+<button id="accept" type="button">Accept and join</button>
+<p id="done" hidden>You've joined <strong>${escapeHtml(invitation.company)}</strong>. In your AI app, disconnect the Stockroom server,
+connect it again, and choose ${escapeHtml(invitation.company)} when asked.</p>`,
+    ACCEPT_SCRIPT,
+    200,
+    { invitation: invitation.id },
   );
 }
 

@@ -4,9 +4,14 @@ import { registerAnswerBusinessQuestion } from "./tools/answer-business-question
 import { registerCompareDesigns } from "./tools/compare-designs.js";
 import { registerCreateOrder } from "./tools/create-order.js";
 import { registerDescribeSchema } from "./tools/describe-schema.js";
+import { registerGetCompanySettings } from "./tools/get-company-settings.js";
 import { registerGetSalesSummary } from "./tools/get-sales-summary.js";
+import { registerInviteMember } from "./tools/invite-member.js";
 import { registerListCompanyMembers } from "./tools/list-company-members.js";
+import { registerListMyCompanies } from "./tools/list-my-companies.js";
 import { registerListOrders } from "./tools/list-orders.js";
+import { registerRemoveMember } from "./tools/remove-member.js";
+import { registerUpdateCompanySettings } from "./tools/update-company-settings.js";
 
 // The factory the handler calls on every request. It builds a brand-new McpServer for
 // one caller, registers the tools and returns it. The server answers that one request and
@@ -36,8 +41,18 @@ export function createServer(caller: TenantContext): McpServer {
   // The first tool that writes (step 6): one order and its items, in one transaction.
   registerCreateOrder(server, caller);
 
-  // Company administration (step 4).
+  // The caller's companies (step 7). Lists them and says how to switch (reconnect); no
+  // tool changes the company a token speaks for.
+  registerListMyCompanies(server, caller);
+
+  // Company settings (step 7): any member reads them, only an admin changes them.
+  registerGetCompanySettings(server, caller);
+  registerUpdateCompanySettings(server, caller);
+
+  // Company administration: list (step 4), invite and remove (step 7), admins only.
   registerListCompanyMembers(server, caller);
+  registerInviteMember(server, caller);
+  registerRemoveMember(server, caller);
 
   return server;
 }

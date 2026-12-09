@@ -54,6 +54,16 @@
       "id": "35d8a2bc2b034ffa8774677d34c52473"
     }
   ],
+  // A short-lived cache for per-company settings (src/settings/settings.ts). Every key
+  // starts with the company, built by tenantKey(ctx, ...) (src/tenant/names.ts), and Neon
+  // stays the source of truth. wrangler dev and the tests use a local copy.
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      // learn-mcp-step-07-cache.
+      "id": "29a47eca8f32428fb556e6840b9427ad"
+    }
+  ],
   // Workers logs, so you can see each request in the Cloudflare dashboard.
   "observability": {
     "enabled": true

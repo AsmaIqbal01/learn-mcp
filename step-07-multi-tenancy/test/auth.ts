@@ -78,3 +78,28 @@ export async function removeMembership(user: TestUser): Promise<void> {
     .bind(user.userId, user.orgId)
     .run();
 }
+
+// A user with a chosen email address, and the cookie of their browser session, for the
+// pages and the organization plugin's own endpoints, which use the session, not a token.
+export async function signUpWithEmail(name: string, email: string): Promise<TestUser & { cookie: string }> {
+  const { headers } = await auth.api.signUpEmail({
+    body: { name, email, password: "test-password-0123" },
+    returnHeaders: true,
+  });
+  const cookie = headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+  const user = await env.AUTH_DB.prepare(`select id from "user" where email = ?1`).bind(email.toLowerCase()).first<{ id: string }>();
+  const membership = await env.AUTH_DB.prepare(`select "organizationId" from member where "userId" = ?1`)
+    .bind(user!.id)
+    .first<{ organizationId: string }>();
+  const orgId = membership!.organizationId;
+  return { userId: user!.id, orgId, cookie, token: await accessToken({ sub: user!.id, org_id: orgId }) };
+}
+
+// A token for the same person in another company they belong to, as if they had chosen
+// it on the company picker when connecting.
+export async function tokenFor(user: Pick<TestUser, "userId">, orgId: string): Promise<TestUser> {
+  return { userId: user.userId, orgId, token: await accessToken({ sub: user.userId, org_id: orgId }) };
+}

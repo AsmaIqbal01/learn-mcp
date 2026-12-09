@@ -45,13 +45,21 @@ export async function asOwner<T>(work: (db: Client) => Promise<T>): Promise<T> {
 
 // Every table the connector can read that has an org_id column, from Postgres's catalog,
 // so a table added later is checked without anyone remembering to list it here.
-// canWrite: whether the connector may also update and delete there (only read
-// staging.flat_sales, for example).
-export async function tenantTables(): Promise<{ name: string; owner: string; canWrite: boolean }[]> {
+// canUpdate, canDelete: whether the connector may also update or delete there (it may
+// only read staging.flat_sales, and may update but never delete company_settings).
+export interface TenantTable {
+  name: string;
+  owner: string;
+  canUpdate: boolean;
+  canDelete: boolean;
+}
+
+export async function tenantTables(): Promise<TenantTable[]> {
   return asAdmin(async (db) => {
-    const { rows } = await db.query<{ name: string; owner: string; canWrite: boolean }>(
+    const { rows } = await db.query<TenantTable>(
       `select format('%I.%I', n.nspname, c.relname) as name, pg_get_userbyid(c.relowner) as owner,
-              has_table_privilege($1, c.oid, 'UPDATE') and has_table_privilege($1, c.oid, 'DELETE') as "canWrite"
+              has_table_privilege($1, c.oid, 'UPDATE') as "canUpdate",
+              has_table_privilege($1, c.oid, 'DELETE') as "canDelete"
        from pg_class c
        join pg_namespace n on n.oid = c.relnamespace
        where c.relkind in ('r', 'p') and n.nspname in ('public', 'staging')
