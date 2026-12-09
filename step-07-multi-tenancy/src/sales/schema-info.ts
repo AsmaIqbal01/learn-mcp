@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { catalogQuery, companyQuery } from "./db.js";
 
 // What describe_schema reports: the real columns and constraints, read from Postgres's
@@ -36,7 +36,7 @@ export const TableInfo = z.object({
 });
 export type TableInfo = z.infer<typeof TableInfo>;
 
-export async function describeSchema(caller: Pick<Identity, "orgId">): Promise<TableInfo[]> {
+export async function describeSchema(caller: Pick<TenantContext, "orgId" | "database">): Promise<TableInfo[]> {
   // The shape of the tables, from Postgres's catalog. $1 is the list of tables to describe.
   const columns = await catalogQuery<{ table: string; name: string; type: string; nullable: boolean }>(
     caller,

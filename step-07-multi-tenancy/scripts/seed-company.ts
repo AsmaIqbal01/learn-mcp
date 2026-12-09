@@ -3,6 +3,7 @@
 //
 //   npm run neon:seed:dev  -- <orgId>    (your step-07-dev branch, from .env.dev)
 //   npm run neon:seed:step -- <orgId>    (the step-07 branch, from .env.step-07)
+//   npm run neon:seed:step -- <orgId> HYPERDRIVE_ENTERPRISE    (a dedicated database)
 //
 // <orgId> is your company's ID from the sign-in database (D1), the same ID the server
 // puts in org_id. See NOTES.md for how to look it up.
@@ -13,6 +14,7 @@
 // there is left alone.
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { SHARED, tenantDatabase } from "./databases.ts";
 
 // The same rule as the company_id domain in 0004 and src/auth/identity.ts.
 const ORG_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -150,19 +152,19 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
 
 // Run directly (npm run neon:seed:*), not when a test imports seedCompany().
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const url = process.env.MIGRATE_DATABASE_URL;
-  const orgId = process.argv[2];
-  if (!url || !orgId) {
+  const [orgId, binding = SHARED] = process.argv.slice(2);
+  if (!orgId) {
     console.error(
-      "Usage: npm run neon:seed:dev -- <orgId>\n" +
-        "MIGRATE_DATABASE_URL comes from .env.dev or .env.step-07 (see .env.example), " +
-        "and <orgId> is your company's ID from the sign-in database (see NOTES.md).",
+      "Usage: npm run neon:seed:dev -- <orgId> [HYPERDRIVE_<NAME>]\n" +
+        "The connection string comes from .env.dev or .env.step-07 (see .env.example), " +
+        "and <orgId> is your company's ID from the sign-in database (see NOTES.md). " +
+        "Name a dedicated database's binding to seed the company there instead.",
     );
     process.exit(1);
   }
   try {
-    const added = await seedCompany(url, orgId);
-    console.log(`Copied the demo data into company ${orgId}. Rows added (0 = already there):`);
+    const added = await seedCompany(tenantDatabase(binding).ownerUrl, orgId);
+    console.log(`Copied the demo data into company ${orgId} on ${binding}. Rows added (0 = already there):`);
     console.table(added);
   } catch (error) {
     console.error(String(error instanceof Error ? error.message : error));

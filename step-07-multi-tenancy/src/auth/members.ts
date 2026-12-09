@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ROLES } from "./options.js";
 
 // Reads a company's members from the auth database (D1). The company ID always comes
-// from the caller's verified identity, never from a tool argument, so this can only list
+// from the caller's tenant context, never from a tool argument, so this can only list
 // the caller's own company.
 
 export const CompanyMember = z.object({

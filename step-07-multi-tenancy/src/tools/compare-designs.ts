@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { COMPARISON_NAMES, COMPARISONS, compareDesigns, NoSpreadsheet } from "../sales/compare.js";
 import { Row } from "../sales/db.js";
 import { storeFailure, toolError } from "./tool-error.js";
@@ -18,7 +18,7 @@ const outputSchema = z.object({
   differences: z.array(z.string()).describe("What differs between the two, and which normalization problem causes it."),
 });
 
-export function registerCompareDesigns(server: McpServer, caller: Identity): void {
+export function registerCompareDesigns(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "compare_designs",
     {

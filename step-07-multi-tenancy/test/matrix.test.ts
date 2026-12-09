@@ -62,7 +62,8 @@ async function attempt(db: Client, sql: string, params: unknown[] = []): Promise
 
 describe("data matrix: tables, as company A", () => {
   it("covers every table the Worker can read", async () => {
-    expect((await tenantTables()).length).toBe(6);
+    // The five business tables, staging.flat_sales, and the tenants registry (migration 0009).
+    expect((await tenantTables()).length).toBe(7);
   });
 
   it("reads only A's rows, and A has some in every table", async () => {

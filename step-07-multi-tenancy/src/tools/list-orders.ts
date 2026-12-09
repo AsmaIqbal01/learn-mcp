@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { decodeCursor, listOrders } from "../sales/orders.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
@@ -54,7 +54,7 @@ const outputSchema = z.object({
     .describe("Pass as cursor to get the next page. Null when this is the last page."),
 });
 
-export function registerListOrders(server: McpServer, caller: Identity): void {
+export function registerListOrders(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "list_orders",
     {

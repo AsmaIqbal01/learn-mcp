@@ -1,4 +1,4 @@
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { companyTransaction } from "./db.js";
 
 // create_order: one new order and its items, saved together or not at all.
@@ -30,7 +30,7 @@ export type CreateOrderResult =
   | { ok: false; notFound: "customer"; email: string }
   | { ok: false; notFound: "products"; names: string[] };
 
-export async function createOrder(caller: Pick<Identity, "orgId">, input: NewOrder): Promise<CreateOrderResult> {
+export async function createOrder(caller: Pick<TenantContext, "orgId" | "database">, input: NewOrder): Promise<CreateOrderResult> {
   return companyTransaction(caller, async (query) => {
     // 1. The customer, by email, in the caller's company only.
     const [customer] = await query<{ customer_id: string; name: string }>(

@@ -2,8 +2,8 @@ import { exports } from "cloudflare:workers";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { identityFrom } from "../src/auth/identity.js";
 import { protectMcp } from "../src/auth/protect.js";
+import { tenantContextFrom } from "../src/tenant/context.js";
 import { accessToken, RESOURCE, removeMembership, setRole, signUpTestUser, type TestUser } from "./auth.js";
 import { mcpRequest } from "./mcp.js";
 
@@ -80,7 +80,7 @@ describe("the token check on /mcp", () => {
 // behind the real token check, with the factory reading the caller from authInfo.
 function whoamiWorker(): (request: Request) => Promise<Response> {
   const handler = createMcpHandler(({ authInfo }) => {
-    const caller = identityFrom(authInfo);
+    const caller = tenantContextFrom(authInfo);
     const server = new McpServer({ name: "whoami-test", version: "0.0.0" });
     server.registerTool("whoami", { description: "Who is calling", inputSchema: z.object({}) }, async () => ({
       content: [{ type: "text", text: JSON.stringify(caller) }],
@@ -104,7 +104,21 @@ describe("the caller's identity in the tools", () => {
   });
 
   it("is the user and company from the verified token, with their role from the membership table", async () => {
-    expect(await whoami(user)).toEqual({ userId: user.userId, orgId: user.orgId, role: "admin" });
+    expect(await whoami(user)).toEqual({
+      userId: user.userId,
+      orgId: user.orgId,
+      role: "admin",
+      // A new company is registered on the shared tier at sign-up (src/tenant/registry.ts).
+      tier: "shared",
+      database: "HYPERDRIVE",
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
+  });
+
+  it("gets a new request ID on every request, even with the same token", async () => {
+    const first = await whoami(user);
+    const second = await whoami(user);
+    expect(first.requestId).not.toBe(second.requestId);
   });
 
   it("shows a role change on the very next request, with the same token", async () => {

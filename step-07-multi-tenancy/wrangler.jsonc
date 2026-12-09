@@ -37,10 +37,21 @@
   // No connection string or password here. Locally, wrangler dev reads one from
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.dev (the dev branch);
   // the tests use the local Docker Postgres (vitest.config.ts).
+  //
+  // HYPERDRIVE_ENTERPRISE: the enterprise tier's own Neon database (TENANCY.md), in its own
+  // Neon project, with its own Hyperdrive config, also created with --caching-disabled and
+  // also logging in as the connector role. The tenants registry routes a dedicated company
+  // here by this binding name (src/tenant/router.ts). Locally, wrangler dev reads
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE from .env.dev.
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
       "id": "3001e7e0b8af4d6980c9327a6d5149a5"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      // learn-mcp-step-07-enterprise, created with --caching-disabled.
+      "id": "35d8a2bc2b034ffa8774677d34c52473"
     }
   ],
   // Workers logs, so you can see each request in the Cloudflare dashboard.

@@ -3,8 +3,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { auth } from "./auth.js";
-import { type Identity, identityExtra } from "./identity.js";
-import { ROLES } from "./options.js";
+import { resolveTenantContext, tenantContextExtra } from "../tenant/context.js";
 
 // The gate in front of /mcp. Every request passes through here before the MCP server
 // sees it, in three checks:
@@ -16,12 +15,13 @@ import { ROLES } from "./options.js";
 //    protected-resource metadata, which is how Claude and ChatGPT find out where to
 //    sign the user in (book lesson 18.3).
 // 2. The claims we need, in the shape we expect (TokenClaims below).
-// 3. The user's current role in that company, read from the membership table now, not
-//    from the token. Someone removed from a company is refused on their next request,
-//    even though their token hasn't expired yet.
+// 3. The tenant context (src/tenant/context.ts): the user's current membership and role
+//    in that company, read from the membership table now, not from the token. Someone
+//    removed from a company is refused on their next request, even though their token
+//    hasn't expired yet.
 //
-// The result is an Identity, passed on in authInfo. The MCP handler's factory reads it
-// with identityFrom(authInfo) and builds that request's server for this one caller.
+// The context is passed on in authInfo. The MCP handler's factory reads it with
+// tenantContextFrom(authInfo) and builds that request's server for this one caller.
 
 // Issuer and audience are pinned explicitly rather than derived from the request, so a
 // request can't steer which issuer or audience we accept.
@@ -52,38 +52,43 @@ export function protectMcp(forward: McpForward): (request: Request) => Promise<R
       }
       const { sub: userId, org_id: orgId, azp: clientId, scope, exp } = claims.data;
 
-      const role = await currentRole(userId, orgId);
-      if (role === null) {
-        return refuse(403, "You are not a member of this company any more, so this server can't act for you in it.");
+      let tenant;
+      try {
+        tenant = await resolveTenantContext(userId, orgId);
+      } catch (error) {
+        // The membership or the registry couldn't be read (a database unreachable). Not
+        // the caller's fault, and nothing was decided: say so, and log only the kind.
+        console.error(JSON.stringify({ event: "tenant_context_failure", name: (error as Error)?.name ?? "unknown" }));
+        return refuse(503, "This server can't check your company just now. Try again in a moment.");
+      }
+      if (!tenant.ok) {
+        switch (tenant.reason) {
+          case "not_a_member":
+            return refuse(403, "You are not a member of this company any more, so this server can't act for you in it.");
+          case "not_registered":
+            return refuse(
+              403,
+              "Your company isn't set up on this server yet, so it has no database. Ask the server's operator to register it.",
+            );
+          case "database_missing":
+            // The server's own setup is wrong, not the caller's request.
+            console.error(JSON.stringify({ event: "tenant_database_missing", orgId }));
+            return refuse(503, "Your company's database isn't connected to this server right now. Ask the server's operator.");
+        }
       }
 
-      const identity: Identity = { userId, orgId, role };
       const authInfo: AuthInfo = {
         token: bearerToken(request),
         clientId,
         scopes: scope ? scope.split(" ") : [],
         ...(exp !== undefined && { expiresAt: exp }),
         resource: new URL(RESOURCE),
-        extra: identityExtra(identity),
+        extra: tenantContextExtra(tenant.ctx),
       };
       return forward(request, authInfo);
     },
     { issuer: ISSUER, resource: RESOURCE },
   );
-}
-
-// Reads the role straight from D1 on every request. One indexed lookup, and it keeps
-// the role out of the token, where it would go stale until the token expired.
-async function currentRole(userId: string, orgId: string): Promise<Identity["role"] | null> {
-  const row = await env.AUTH_DB.prepare(
-    `select role from member where "userId" = ?1 and "organizationId" = ?2 limit 1`,
-  )
-    .bind(userId, orgId)
-    .first<{ role: string }>();
-  // Only roles this server knows. Anything else (for example Better Auth's "owner",
-  // which we don't use) is refused rather than guessed at.
-  const role = z.enum(ROLES).safeParse(row?.role);
-  return role.success ? role.data : null;
 }
 
 function bearerToken(request: Request): string {
@@ -97,7 +102,7 @@ function bearerToken(request: Request): string {
 // A 401 also carries the same WWW-Authenticate challenge requireMcpAuth sends, with
 // error="invalid_token": without it a client has no standard signal to sign the user in
 // again, and the connector just stays broken.
-function refuse(status: 401 | 403, message: string): Response {
+function refuse(status: 401 | 403 | 503, message: string): Response {
   const headers = new Headers(MCP_CORS_HEADERS);
   if (status === 401) {
     headers.set(

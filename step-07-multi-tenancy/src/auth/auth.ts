@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
+import { registerSharedTenant } from "../tenant/registry.js";
 import { fetchClientMetadataResource } from "./cimd-fetch.js";
 import { buildAuthOptions } from "./options.js";
 
@@ -15,5 +16,7 @@ export const auth = betterAuth(
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     fetchClientMetadataResource,
+    // Every new company starts on the shared tier (TENANCY.md).
+    onCompanyCreated: registerSharedTenant,
   }),
 );

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { companyQuery } from "./db.js";
 
 // list_orders: the company's orders, newest first, one page at a time.
@@ -100,7 +100,7 @@ const LIST_ORDERS_SQL = `
   order by page.order_date desc, page.order_id desc`;
 
 export async function listOrders(
-  caller: Pick<Identity, "orgId">,
+  caller: Pick<TenantContext, "orgId" | "database">,
   filters: OrderFilters,
   after: Bookmark | null,
   limit: number,

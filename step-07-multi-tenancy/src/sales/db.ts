@@ -1,6 +1,6 @@
 import type { QueryResultRow } from "pg";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { forTenant, type TenantQuery } from "../db/tenant.js";
 
 // The only ways the sales tools reach business data, and all three go through forTenant
@@ -9,12 +9,12 @@ import { forTenant, type TenantQuery } from "../db/tenant.js";
 //
 // Two guards, on purpose. Every query also gets the caller's company as $1 and filters on
 // "org_id = $1" itself; the policies are the second guard, enforced by Postgres, for the
-// day a query forgets. The company comes from the verified token (src/auth/identity.ts),
+// day a query forgets. The company comes from the verified token (src/tenant/context.ts),
 // never from a tool argument, and no tool ever passes SQL from the model.
 
 // One statement, in its own short transaction.
 export async function companyQuery<T extends QueryResultRow = Row>(
-  caller: Pick<Identity, "orgId">,
+  caller: Pick<TenantContext, "orgId" | "database">,
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {
@@ -31,7 +31,7 @@ export const companyTransaction = forTenant;
 // number their own parameters. They still run inside forTenant, so there is only one way
 // into the database to check.
 export async function catalogQuery<T extends QueryResultRow = Row>(
-  caller: Pick<Identity, "orgId">,
+  caller: Pick<TenantContext, "orgId" | "database">,
   sql: string,
   params: unknown[] = [],
 ): Promise<T[]> {

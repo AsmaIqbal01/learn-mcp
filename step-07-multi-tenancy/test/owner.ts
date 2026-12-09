@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { withDb } from "../src/db/client.js";
-import { TEST_ADMIN_URL, TEST_OWNER_URL } from "./test-database.js";
+import { TEST_ADMIN_URL, TEST_DEDICATED_OWNER_URL, TEST_OWNER_URL } from "./test-database.js";
 
 // Test-side access to the database, outside the Worker.
 //
@@ -8,8 +8,12 @@ import { TEST_ADMIN_URL, TEST_OWNER_URL } from "./test-database.js";
 // test owner has no BYPASSRLS, so like the seed script it must set the company, per
 // transaction, exactly as forTenant does in the Worker. Seeing or writing another
 // company's rows this way is impossible, which is the point.
-export async function asOwnerOf<T>(orgId: string, work: (db: Client) => Promise<T>): Promise<T> {
-  return withDb({ connectionString: TEST_OWNER_URL }, async (db) => {
+export async function asOwnerOf<T>(
+  orgId: string,
+  work: (db: Client) => Promise<T>,
+  connectionString: string = TEST_OWNER_URL,
+): Promise<T> {
+  return withDb({ connectionString }, async (db) => {
     await db.query("begin");
     try {
       await db.query("select set_config('app.tenant_id', $1, true)", [orgId]);
@@ -21,6 +25,11 @@ export async function asOwnerOf<T>(orgId: string, work: (db: Client) => Promise<
       throw error;
     }
   });
+}
+
+// The same, in the dedicated tenant database (the enterprise tier's stand-in).
+export async function asDedicatedOwnerOf<T>(orgId: string, work: (db: Client) => Promise<T>): Promise<T> {
+  return asOwnerOf(orgId, work, TEST_DEDICATED_OWNER_URL);
 }
 
 // asAdmin: the container's superuser, which bypasses row-level security. Only for tests

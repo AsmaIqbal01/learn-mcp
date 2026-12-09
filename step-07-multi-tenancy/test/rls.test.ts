@@ -27,6 +27,8 @@ describe("row-level security", () => {
       "public.order_items",
       "public.orders",
       "public.products",
+      // The tenants registry (migration 0009), under the same forced policies.
+      "public.tenants",
       "staging.flat_sales",
     ]);
     const flags = await asAdmin(async (db) =>
@@ -45,16 +47,21 @@ describe("row-level security", () => {
   it("checks the company on reads and on writes, in every policy", async () => {
     const policies = await asAdmin(async (db) =>
       (
-        await db.query<{ table: string; qual: string | null; with_check: string | null }>(
-          `select schemaname || '.' || tablename as table, qual, with_check
+        await db.query<{ table: string; cmd: string; qual: string | null; with_check: string | null }>(
+          `select schemaname || '.' || tablename as table, cmd, qual, with_check
            from pg_policies where schemaname in ('public', 'staging')`,
         )
       ).rows,
     );
-    expect(policies).toHaveLength(6);
+    // One "for all" policy on each of the six business tables, and three on the tenants
+    // registry: read, register and move (migration 0009).
+    expect(policies).toHaveLength(9);
     for (const policy of policies) {
-      expect(policy.qual, policy.table).toContain("app.tenant_id");
-      expect(policy.with_check, policy.table).toContain("app.tenant_id");
+      const where = `${policy.table} (${policy.cmd})`;
+      // Postgres gives a SELECT or DELETE policy only USING, and an INSERT policy only
+      // WITH CHECK. Every clause the command has must check the company.
+      if (policy.cmd !== "INSERT") expect(policy.qual, where).toContain("app.tenant_id");
+      if (policy.cmd !== "SELECT" && policy.cmd !== "DELETE") expect(policy.with_check, where).toContain("app.tenant_id");
     }
   });
 

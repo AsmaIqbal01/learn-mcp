@@ -1,4 +1,4 @@
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { companyQuery, type Row } from "./db.js";
 
 // The ten business questions answer_business_question can answer. Each one is a fixed,
@@ -211,7 +211,7 @@ export interface Answer {
 }
 
 export async function answerQuestion(
-  caller: Pick<Identity, "orgId">,
+  caller: Pick<TenantContext, "orgId" | "database">,
   question: QuestionName,
   period: { from: string | null; to: string | null },
   limit: number,

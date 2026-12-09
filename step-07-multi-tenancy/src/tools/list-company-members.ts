@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { CompanyMember, listCompanyMembers } from "../auth/members.js";
 import { storeFailure, toolError } from "./tool-error.js";
 
@@ -28,7 +28,7 @@ const outputSchema = z.object({
 // handler, on every call: hiding a tool from a list doesn't stop anyone calling it by
 // name, and the role comes from the membership table on this request, so a demoted
 // admin is refused straight away.
-export function registerListCompanyMembers(server: McpServer, caller: Identity): void {
+export function registerListCompanyMembers(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "list_company_members",
     {

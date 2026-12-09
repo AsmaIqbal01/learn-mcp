@@ -1,4 +1,4 @@
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { companyQuery, type Row } from "./db.js";
 
 // compare_designs: one question, asked of the caller's old spreadsheet
@@ -26,7 +26,7 @@ export interface Comparison {
 // up fresh, rather than one seeded from the demo data. The tool turns it into a clear message.
 export class NoSpreadsheet extends Error {}
 
-export async function compareDesigns(caller: Pick<Identity, "orgId">, name: ComparisonName): Promise<Comparison> {
+export async function compareDesigns(caller: Pick<TenantContext, "orgId" | "database">, name: ComparisonName): Promise<Comparison> {
   const [count] = await companyQuery<{ rows: number }>(
     caller,
     "select count(*)::int as rows from staging.flat_sales where org_id = $1",
@@ -43,7 +43,7 @@ export async function compareDesigns(caller: Pick<Identity, "orgId">, name: Comp
   }
 }
 
-async function customerDetails(caller: Pick<Identity, "orgId">): Promise<Comparison> {
+async function customerDetails(caller: Pick<TenantContext, "orgId" | "database">): Promise<Comparison> {
   // Every distinct (name, email, city) the spreadsheet holds, with how many rows say it.
   const spreadsheet = await companyQuery<{ customer: string; email: string; city: string; rows: number }>(
     caller,
@@ -84,7 +84,7 @@ async function customerDetails(caller: Pick<Identity, "orgId">): Promise<Compari
   return { spreadsheet, normalized, differences };
 }
 
-async function revenueByCategory(caller: Pick<Identity, "orgId">): Promise<Comparison> {
+async function revenueByCategory(caller: Pick<TenantContext, "orgId" | "database">): Promise<Comparison> {
   // The spreadsheet can only multiply cells holding one number. Rows whose cells hold a
   // list ("13.50; 9.90") are counted but can't be added up.
   const spreadsheet = await companyQuery<{ category: string; rows: number; revenue: string; rows_with_lists: number }>(
@@ -125,7 +125,7 @@ async function revenueByCategory(caller: Pick<Identity, "orgId">): Promise<Compa
   return { spreadsheet, normalized, differences };
 }
 
-async function productList(caller: Pick<Identity, "orgId">): Promise<Comparison> {
+async function productList(caller: Pick<TenantContext, "orgId" | "database">): Promise<Comparison> {
   // What the spreadsheet would call a "product": every distinct text in the product cell.
   const spreadsheet = await companyQuery<{ product: string; category: string; rows: number; prices: number }>(
     caller,

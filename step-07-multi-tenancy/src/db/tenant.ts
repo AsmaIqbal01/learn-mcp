@@ -1,6 +1,6 @@
-import { env } from "cloudflare:workers";
 import type { QueryResultRow } from "pg";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
+import { databaseFor } from "../tenant/router.js";
 import { withDb } from "./client.js";
 
 // The one place that opens a business transaction and tells Postgres whose data it is.
@@ -29,10 +29,12 @@ export type TenantQuery = <T extends QueryResultRow = QueryResultRow>(sql: strin
 export type CatalogQuery = TenantQuery;
 
 export async function forTenant<T>(
-  caller: Pick<Identity, "orgId">,
+  caller: Pick<TenantContext, "orgId" | "database">,
   work: (query: TenantQuery, catalog: CatalogQuery) => Promise<T>,
 ): Promise<T> {
-  return withDb(env.HYPERDRIVE, async (db) => {
+  // The tenant router picks the company's database: the shared one, or its own. Nothing
+  // after this line changes with the tier: the company is set the same way in both.
+  return withDb(databaseFor(caller), async (db) => {
     const query: TenantQuery = async (sql, params = []) => (await db.query(sql, [caller.orgId, ...params])).rows;
     const catalog: CatalogQuery = async (sql, params = []) => (await db.query(sql, params)).rows;
     await db.query("begin");

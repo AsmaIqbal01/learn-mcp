@@ -21,6 +21,9 @@ export interface AuthInputs {
   secret: string;
   // How the CIMD plugin downloads a client's metadata document (src/auth/cimd-fetch.ts).
   fetchClientMetadataResource: ClientMetadataResourceFetch;
+  // Registers a company that was just created in the tenants registry (Neon), on the
+  // shared tier (src/tenant/registry.ts). Left out by the CLI, which creates no companies.
+  onCompanyCreated?: (orgId: string) => Promise<void>;
 }
 
 // The two roles this server knows. Better Auth also has "owner", which we don't use:
@@ -151,7 +154,7 @@ export function buildAuthOptions(inputs: AuthInputs) {
               model: "member",
               where: [{ field: "userId", value: session.userId }],
             });
-            const orgId = membership?.organizationId ?? (await createPersonalCompany(ctx, session.userId));
+            const orgId = membership?.organizationId ?? (await createPersonalCompany(ctx, session.userId, inputs.onCompanyCreated));
             return { data: { ...session, activeOrganizationId: orgId } };
           },
         },
@@ -160,8 +163,18 @@ export function buildAuthOptions(inputs: AuthInputs) {
   } satisfies BetterAuthOptions;
 }
 
-// Creates the company a new user starts with, and makes them its admin. Returns its ID.
-async function createPersonalCompany(ctx: GenericEndpointContext, userId: string): Promise<string> {
+// Creates the company a new user starts with, makes them its admin, and registers it in
+// the tenants registry on the shared tier. Returns its ID.
+//
+// If the registration fails (Neon unreachable), the error stops this sign-up, and the
+// company exists in D1 with no registry row, so /mcp refuses it with a clear message
+// rather than guessing a database. The owner registers it by hand with
+// npm run neon:tenant:step -- <orgId> shared (scripts/tenant-tier.ts).
+async function createPersonalCompany(
+  ctx: GenericEndpointContext,
+  userId: string,
+  onCompanyCreated: AuthInputs["onCompanyCreated"],
+): Promise<string> {
   const adapter = ctx.context.adapter;
   const user = await ctx.context.internalAdapter.findUserById(userId);
   const now = new Date();
@@ -178,5 +191,6 @@ async function createPersonalCompany(ctx: GenericEndpointContext, userId: string
     model: "member",
     data: { organizationId: company.id, userId, role: "admin" satisfies Role, createdAt: now },
   });
+  await onCompanyCreated?.(company.id);
   return company.id;
 }

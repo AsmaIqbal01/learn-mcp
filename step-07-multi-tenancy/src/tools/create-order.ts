@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { createOrder } from "../sales/create-order.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
@@ -51,7 +51,7 @@ const outputSchema = z.object({
   }),
 });
 
-export function registerCreateOrder(server: McpServer, caller: Identity): void {
+export function registerCreateOrder(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "create_order",
     {

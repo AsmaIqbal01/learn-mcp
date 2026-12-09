@@ -10,7 +10,13 @@
 import pg from "pg";
 import { migrate } from "../scripts/migrate.js";
 import { setConnectorPassword } from "../scripts/set-connector-password.js";
-import { TEST_ADMIN_URL, TEST_CONNECTOR_URL, TEST_OWNER_URL } from "./test-database.js";
+import {
+  TEST_ADMIN_URL,
+  TEST_CONNECTOR_URL,
+  TEST_DEDICATED_DATABASE,
+  TEST_DEDICATED_OWNER_URL,
+  TEST_OWNER_URL,
+} from "./test-database.js";
 
 export default async function setup(): Promise<void> {
   const client = new pg.Client({ connectionString: TEST_ADMIN_URL });
@@ -43,10 +49,19 @@ export default async function setup(): Promise<void> {
     await client.query("create schema public authorization stockroom_owner");
     // Migration 0001 creates the staging schema, which needs CREATE on the database.
     await client.query("grant create on database stockroom_test to stockroom_owner");
+
+    // The dedicated tenant database: thrown away and made again, owned by the owner role,
+    // so its public schema belongs to the owner too, as on a new Neon project.
+    await client.query(`drop database if exists ${TEST_DEDICATED_DATABASE} with (force)`);
+    await client.query(`create database ${TEST_DEDICATED_DATABASE} owner stockroom_owner`);
   } finally {
     await client.end();
   }
 
+  // The same numbered migrations in both databases, as npm run neon:migrate:all does on Neon.
   await migrate(TEST_OWNER_URL);
+  await migrate(TEST_DEDICATED_OWNER_URL);
+  // One connector role for the whole Postgres server, so one password covers both here.
+  // On Neon they are two projects, with two roles and two passwords.
   await setConnectorPassword(TEST_OWNER_URL, new URL(TEST_CONNECTOR_URL).password);
 }

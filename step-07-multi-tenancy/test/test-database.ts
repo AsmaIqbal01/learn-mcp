@@ -15,5 +15,14 @@ export const TEST_ADMIN_URL = `postgres://postgres:postgres@${HOST}`;
 export const TEST_OWNER_URL = `postgres://stockroom_owner:owner-test-only@${HOST}`;
 export const TEST_CONNECTOR_URL = `postgres://stockroom_app:connector-test-only-0123456789@${HOST}`;
 
+// The enterprise tier's dedicated database, a second database on the same local Postgres,
+// standing in for its own Neon project. Same roles (roles belong to the whole server), same
+// migrations. The tests reach it through the HYPERDRIVE_ENTERPRISE binding (vitest.config.ts).
+const DEDICATED_HOST = "localhost:54327/stockroom_dedicated";
+export const TEST_DEDICATED_DATABASE = "stockroom_dedicated";
+export const TEST_DEDICATED_OWNER_URL = `postgres://stockroom_owner:owner-test-only@${DEDICATED_HOST}`;
+export const TEST_DEDICATED_CONNECTOR_URL = `postgres://stockroom_app:connector-test-only-0123456789@${DEDICATED_HOST}`;
+export const TEST_DEDICATED_ADMIN_URL = `postgres://postgres:postgres@${DEDICATED_HOST}`;
+
 // Kept for the Node tests, which create throwaway databases as the superuser.
 export const TEST_DATABASE_URL = TEST_ADMIN_URL;

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { describeSchema, TableInfo } from "../sales/schema-info.js";
 import { storeFailure } from "./tool-error.js";
 
@@ -12,7 +12,7 @@ const outputSchema = z.object({
   tables: z.array(TableInfo).describe("The sales tables, with their columns, keys, rules and your company's row counts."),
 });
 
-export function registerDescribeSchema(server: McpServer, caller: Identity): void {
+export function registerDescribeSchema(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "describe_schema",
     {

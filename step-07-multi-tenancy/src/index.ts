@@ -4,7 +4,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { auth } from "./auth/auth.js";
-import { identityFrom } from "./auth/identity.js";
+import { tenantContextFrom } from "./tenant/context.js";
 import { consentPage, signInPage } from "./auth/pages.js";
 import { protectMcp, withMcpCors } from "./auth/protect.js";
 import { createServer } from "./server.js";
@@ -17,10 +17,10 @@ const AUTH_PATH = "/api/auth/";
 //
 // The factory gets the request's authInfo, which the token check filled in, and builds
 // that request's server for exactly that caller.
-const handler = createMcpHandler(({ authInfo }) => createServer(identityFrom(authInfo)), { route: MCP_PATH });
+const handler = createMcpHandler(({ authInfo }) => createServer(tenantContextFrom(authInfo)), { route: MCP_PATH });
 
 // /mcp behind the token check (src/auth/protect.ts). A request reaches the MCP handler
-// only with a valid token and a current membership, and carries the caller's identity
+// only with a valid token and a current membership, and carries the caller's tenant context
 // in authInfo. handler.fetch keeps the handler's own Host and Origin checks.
 const protectedMcp = protectMcp((request, authInfo) => handler.fetch(request, { authInfo }));
 

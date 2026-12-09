@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Identity } from "../auth/identity.js";
+import type { TenantContext } from "../tenant/context.js";
 import { Row } from "../sales/db.js";
 import { answerQuestion, type QuestionName } from "../sales/questions.js";
 import { Day } from "./day.js";
@@ -37,7 +37,7 @@ const outputSchema = z.object({
   truncated: z.boolean().describe("True if more groups exist: call again with a larger limit to see them."),
 });
 
-export function registerGetSalesSummary(server: McpServer, caller: Identity): void {
+export function registerGetSalesSummary(server: McpServer, caller: TenantContext): void {
   server.registerTool(
     "get_sales_summary",
     {
