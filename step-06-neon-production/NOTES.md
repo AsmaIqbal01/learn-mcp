@@ -13,6 +13,7 @@ neondb_owner on Neon has BYPASSRLS, so the policies don't bind it. It is used on
 
 ## Screenshots
 - claude.png, chatgpt.png: paging through orders with list_orders
+- claude-next-page.png, chatgpt-next-page.png: the next page of orders, using nextCursor
 - claude-create-order.png, chatgpt-create-order.png: creating an order with create_order
 
 ## Reflection

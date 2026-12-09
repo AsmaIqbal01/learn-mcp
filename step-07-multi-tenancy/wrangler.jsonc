@@ -1,0 +1,50 @@
+{
+  // Cloudflare reads this file when you run `wrangler dev` or `wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker's name, and so its URL: learn-mcp-step-07.<your-subdomain>.workers.dev
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  // Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-09",
+  // The business database: Neon Postgres, reached through Hyperdrive (below).
+  //
+  // The auth database: Better Auth's users, sessions, OAuth clients, companies and
+  // members, and nothing else (business data goes to Neon from step 5). The code reads
+  // it as env.AUTH_DB. Migrations live in ./migrations and are applied with
+  // `wrangler d1 migrations apply`; wrangler dev and the tests use a local copy.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-07-auth",
+      "database_id": "d5084199-362b-4439-92ac-0958bc319d66",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Where this Worker is reached once deployed. Better Auth builds every URL it hands
+  // out from this, and the token audience is BETTER_AUTH_URL + "/mcp". Not a secret,
+  // so it lives here; .dev.vars overrides it with http://localhost:8787 for wrangler dev.
+  // BETTER_AUTH_SECRET is a secret: `wrangler secret put` for production, .dev.vars locally.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-07.asma-mcp.workers.dev"
+  },
+  // The business database, through Cloudflare Hyperdrive, which pools connections to the
+  // step-07 Neon branch. The code reads env.HYPERDRIVE.connectionString (src/db/client.ts).
+  // The config was created with --caching-disabled: Hyperdrive's query cache doesn't see
+  // which company a transaction set, so it could hand one company's rows to another.
+  // It logs in as the connector role (migration 0006), with the branch's DIRECT string:
+  // Hyperdrive does its own pooling, so it doesn't go through Neon's pooler.
+  // No connection string or password here. Locally, wrangler dev reads one from
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.dev (the dev branch);
+  // the tests use the local Docker Postgres (vitest.config.ts).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "3001e7e0b8af4d6980c9327a6d5149a5"
+    }
+  ],
+  // Workers logs, so you can see each request in the Cloudflare dashboard.
+  "observability": {
+    "enabled": true
+  }
+}
