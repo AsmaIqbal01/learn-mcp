@@ -39,6 +39,7 @@ export type TableInfo = z.infer<typeof TableInfo>;
 export async function describeSchema(caller: Pick<Identity, "orgId">): Promise<TableInfo[]> {
   // The shape of the tables, from Postgres's catalog. $1 is the list of tables to describe.
   const columns = await catalogQuery<{ table: string; name: string; type: string; nullable: boolean }>(
+    caller,
     `select c.relname as table, a.attname as name,
             format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable
      from pg_attribute a
@@ -51,6 +52,7 @@ export async function describeSchema(caller: Pick<Identity, "orgId">): Promise<T
   );
 
   const constraints = await catalogQuery<{ table: string; kind: string; definition: string }>(
+    caller,
     `select c.relname as table, con.contype as kind, pg_get_constraintdef(con.oid) as definition
      from pg_constraint con
      join pg_class c     on c.oid = con.conrelid

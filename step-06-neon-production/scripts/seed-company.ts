@@ -42,76 +42,93 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
     // One transaction: the company gets all of the demo data or none of it.
     await client.query("begin");
 
-    // The spreadsheet itself, so compare_designs can set this company's spreadsheet
-    // beside its own normalized tables. Same row numbers, this company's org_id.
+    // Row-level security (migration 0008) is forced on these tables and binds the owner
+    // too, unless the owner has BYPASSRLS (neondb_owner on Neon does; the test owner
+    // doesn't). A policy lets a transaction see one company at a time, the one in
+    // app.tenant_id, so one statement can't read the demo's rows and write another
+    // company's. The seed works in two phases instead, in the same transaction.
+
+    // 1. Read: as the demo company, everything to copy, by natural keys (names, emails,
+    //    order numbers), since the new company's rows will get new generated IDs.
+    await client.query("select set_config('app.tenant_id', $1, true)", [DEMO]);
+    const { rows: [demo] } = await client.query<Record<string, unknown>>(
+      `select
+         (select coalesce(jsonb_agg(to_jsonb(f) || jsonb_build_object('org_id', $2::text) order by f.row_no), '[]')
+            from staging.flat_sales f where f.org_id = $1::text) as flat_sales,
+         (select coalesce(jsonb_agg(c.name order by c.name), '[]')
+            from categories c where c.org_id = $1::text) as categories,
+         (select coalesce(jsonb_agg(jsonb_build_object('name', cu.name, 'email', cu.email, 'city', cu.city)), '[]')
+            from customers cu where cu.org_id = $1::text) as customers,
+         (select coalesce(jsonb_agg(jsonb_build_object('name', p.name, 'category', c.name, 'list_price', p.list_price)), '[]')
+            from products p join categories c on c.org_id = p.org_id and c.category_id = p.category_id
+            where p.org_id = $1::text) as products,
+         (select coalesce(jsonb_agg(jsonb_build_object('order_no', o.order_no, 'order_date', o.order_date, 'email', cu.email)), '[]')
+            from orders o join customers cu on cu.org_id = o.org_id and cu.customer_id = o.customer_id
+            where o.org_id = $1::text) as orders,
+         (select coalesce(jsonb_agg(jsonb_build_object('order_no', o.order_no, 'product', p.name,
+                                                       'quantity', i.quantity, 'unit_price', i.unit_price)), '[]')
+            from order_items i
+            join orders o   on o.org_id = i.org_id and o.order_id = i.order_id
+            join products p on p.org_id = i.org_id and p.product_id = i.product_id
+            where i.org_id = $1::text) as order_items`,
+      [DEMO, orgId],
+    );
+    const json = (key: string) => JSON.stringify(demo?.[key] ?? []);
+
+    // 2. Write: as the target company. Parents first; each child finds its new parent by
+    //    the parent's natural key. $1 is the target company in every statement.
+    await client.query("select set_config('app.tenant_id', $1, true)", [orgId]);
+
+    // The spreadsheet itself, so compare_designs can set this company's spreadsheet beside
+    // its own normalized tables. Same row numbers, this company's org_id.
     const spreadsheetRows = await client.query(
       `insert into staging.flat_sales
-         (row_no, org_id, order_no, order_date, customer_name, customer_email, customer_city,
-          product_name, product_category, unit_price, quantity)
-       select row_no, $1, order_no, order_date, customer_name, customer_email, customer_city,
-              product_name, product_category, unit_price, quantity
-       from staging.flat_sales where org_id = $2
+       select * from jsonb_populate_recordset(null::staging.flat_sales, $1::jsonb)
        on conflict (org_id, row_no) do nothing`,
-      [orgId, DEMO],
+      [json("flat_sales")],
     );
 
-    // Parents first. Each child finds its new parent by the parent's natural key, because
-    // the new company's rows get new generated IDs. $1 is the target company, $2 the demo.
     const categories = await client.query(
       `insert into categories (org_id, name)
-       select $1, name from categories where org_id = $2
+       select $1::text, name from jsonb_array_elements_text($2::jsonb) as name
        on conflict (org_id, name) do nothing`,
-      [orgId, DEMO],
+      [orgId, json("categories")],
     );
 
     const customers = await client.query(
       `insert into customers (org_id, name, email, city)
-       select $1, name, email, city from customers where org_id = $2
+       select $1::text, x.name, x.email, x.city
+       from jsonb_to_recordset($2::jsonb) as x(name text, email text, city text)
        on conflict (org_id, email) do nothing`,
-      [orgId, DEMO],
+      [orgId, json("customers")],
     );
 
     const products = await client.query(
       `insert into products (org_id, category_id, name, list_price)
-       select $1, target_category.category_id, p.name, p.list_price
-       from products p
-       join categories demo_category
-         on demo_category.org_id = p.org_id and demo_category.category_id = p.category_id
-       join categories target_category
-         on target_category.org_id = $1 and target_category.name = demo_category.name
-       where p.org_id = $2
+       select $1::text, c.category_id, x.name, x.list_price
+       from jsonb_to_recordset($2::jsonb) as x(name text, category text, list_price numeric)
+       join categories c on c.org_id = $1::text and c.name = x.category
        on conflict (org_id, name) do nothing`,
-      [orgId, DEMO],
+      [orgId, json("products")],
     );
 
     const orders = await client.query(
       `insert into orders (org_id, order_no, customer_id, order_date)
-       select $1, o.order_no, target_customer.customer_id, o.order_date
-       from orders o
-       join customers demo_customer
-         on demo_customer.org_id = o.org_id and demo_customer.customer_id = o.customer_id
-       join customers target_customer
-         on target_customer.org_id = $1 and target_customer.email = demo_customer.email
-       where o.org_id = $2
+       select $1::text, x.order_no, cu.customer_id, x.order_date
+       from jsonb_to_recordset($2::jsonb) as x(order_no text, order_date date, email text)
+       join customers cu on cu.org_id = $1::text and cu.email = x.email
        on conflict (org_id, order_no) do nothing`,
-      [orgId, DEMO],
+      [orgId, json("orders")],
     );
 
     const orderItems = await client.query(
       `insert into order_items (org_id, order_id, product_id, quantity, unit_price)
-       select $1, target_order.order_id, target_product.product_id, i.quantity, i.unit_price
-       from order_items i
-       join orders demo_order
-         on demo_order.org_id = i.org_id and demo_order.order_id = i.order_id
-       join orders target_order
-         on target_order.org_id = $1 and target_order.order_no = demo_order.order_no
-       join products demo_product
-         on demo_product.org_id = i.org_id and demo_product.product_id = i.product_id
-       join products target_product
-         on target_product.org_id = $1 and target_product.name = demo_product.name
-       where i.org_id = $2
+       select $1::text, o.order_id, p.product_id, x.quantity, x.unit_price
+       from jsonb_to_recordset($2::jsonb) as x(order_no text, product text, quantity int, unit_price numeric)
+       join orders o   on o.org_id = $1::text and o.order_no = x.order_no
+       join products p on p.org_id = $1::text and p.name = x.product
        on conflict (org_id, order_id, product_id) do nothing`,
-      [orgId, DEMO],
+      [orgId, json("order_items")],
     );
 
     await client.query("commit");

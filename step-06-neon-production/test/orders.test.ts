@@ -1,10 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { withDb } from "../src/db/client.js";
 import { encodeCursor } from "../src/sales/orders.js";
 import { signUpTestUser, type TestUser } from "./auth.js";
 import { callTool, useToken } from "./mcp.js";
 import { addSecretSale, SECRET_CUSTOMER, SECRET_PRODUCT, seedTestCompany } from "./sales.js";
-import { TEST_OWNER_URL } from "./test-database.js";
+import { asOwnerOf } from "./owner.js";
 
 // list_orders and get_sales_summary, called through /mcp as Claude or ChatGPT would, for a
 // company holding a copy of the demo data (124 orders, 7222.21 in revenue).
@@ -86,7 +85,7 @@ describe("list_orders", () => {
     // This is why it uses a cursor, not an offset. Page 1, then a brand-new order (the
     // newest of all, which an offset would push into page 2's place), then page 2.
     const first = await listOrders({ limit: 10 });
-    await withDb({ connectionString: TEST_OWNER_URL }, (db) =>
+    await asOwnerOf(user.orgId, (db) =>
       db.query(
         `insert into orders (org_id, order_no, customer_id, order_date)
          select $1::text, 'SO-8888', customer_id, date '2026-12-31' from customers where org_id = $1::text limit 1`,
@@ -103,7 +102,7 @@ describe("list_orders", () => {
     expect(second.orders[0]!.order_date <= first.orders.at(-1)!.order_date).toBe(true);
 
     // Clean up, so the other tests still see 124 orders.
-    await withDb({ connectionString: TEST_OWNER_URL }, (db) =>
+    await asOwnerOf(user.orgId, (db) =>
       db.query("delete from orders where org_id = $1 and order_no = 'SO-8888'", [user.orgId]),
     );
   });
@@ -120,7 +119,7 @@ describe("list_orders", () => {
     for (const o of bluebell) expect(o.customer).toBe("Bluebell Pharmacy");
 
     // The same count the database gives for orders containing a product named like "soap".
-    const expected = await withDb({ connectionString: TEST_OWNER_URL }, async (db) => {
+    const expected = await asOwnerOf(user.orgId, async (db) => {
       const { rows } = await db.query<{ n: number }>(
         `select count(distinct i.order_id)::int as n
          from order_items i join products p on p.org_id = i.org_id and p.product_id = i.product_id

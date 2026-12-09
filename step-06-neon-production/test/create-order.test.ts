@@ -1,15 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { withDb } from "../src/db/client.js";
 import { signUpTestUser, type TestUser } from "./auth.js";
 import { callTool, useToken } from "./mcp.js";
 import { addSecretSale, SECRET_PRODUCT, seedTestCompany } from "./sales.js";
-import { TEST_OWNER_URL } from "./test-database.js";
+import { asOwner, asOwnerOf } from "./owner.js";
 
 // create_order, called through /mcp as Claude or ChatGPT would. The company starts with a
 // copy of the demo data: 124 orders (SO-0001 to SO-0124), 7222.21 in revenue.
 
 const BLUEBELL = "stock@bluebellpharmacy.example";
-const OWNER = { connectionString: TEST_OWNER_URL };
 
 interface Created {
   order: {
@@ -35,7 +33,7 @@ beforeAll(async () => {
 
 // How many orders and items the company has, read directly as the owner.
 async function counts(orgId: string): Promise<{ orders: number; items: number }> {
-  return withDb(OWNER, async (db) => {
+  return asOwnerOf(orgId, async (db) => {
     const { rows } = await db.query<{ orders: number; items: number }>(
       `select (select count(*)::int from orders where org_id = $1)      as orders,
               (select count(*)::int from order_items where org_id = $1) as items`,
@@ -95,7 +93,7 @@ describe("create_order", () => {
     // with quantity 7777 for this company only (other test files share this database).
     // The header and the first item are already inserted when it fires.
     const fn = `fail_item_${user.orgId.replace(/-/g, "_")}`;
-    await withDb(OWNER, async (db) => {
+    await asOwner(async (db) => {
       await db.query(
         `create function public.${fn}() returns trigger language plpgsql as $$
          begin raise exception 'planted failure: this item is refused'; end $$`,
@@ -123,13 +121,13 @@ describe("create_order", () => {
 
       // The rollback undid everything: no half-saved order, no stray header.
       expect(await counts(user.orgId)).toEqual(before);
-      const headers = await withDb(OWNER, async (db) =>
+      const headers = await asOwnerOf(user.orgId, async (db) =>
         (await db.query("select count(*)::int as n from orders where org_id = $1 and order_date = '2026-12-02'", [user.orgId]))
           .rows[0]!.n,
       );
       expect(headers).toBe(0);
     } finally {
-      await withDb(OWNER, async (db) => {
+      await asOwner(async (db) => {
         await db.query(`drop trigger if exists ${fn} on order_items`);
         await db.query(`drop function if exists public.${fn}()`);
       });

@@ -1,13 +1,12 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client.js";
-import { TEST_OWNER_URL } from "./test-database.js";
+import { asAdmin, asOwnerOf } from "./owner.js";
 
 // These run inside the Workers runtime, like production, against the run's own Postgres
 // (test/global-setup.ts), so they prove pg really connects from a Worker. env.HYPERDRIVE
-// is the Worker's own path, as the connector role; OWNER reads the staging copies the
-// connector isn't allowed to see.
-const OWNER = { connectionString: TEST_OWNER_URL };
+// is the Worker's own path, as the connector role; asOwnerOf reads, as one company, the
+// staging copies the connector isn't allowed to see.
 
 describe("withDb", () => {
   it("connects from the Worker and runs a query", async () => {
@@ -37,7 +36,7 @@ describe("withDb", () => {
   });
 
   it("loads the flat spreadsheet with the problems the next migrations fix", async () => {
-    const stats = await withDb(OWNER, async (db) => {
+    const stats = await asOwnerOf("demo", async (db) => {
       const { rows } = await db.query<{
         rows: number;
         orders: number;
@@ -70,7 +69,7 @@ describe("withDb", () => {
   });
 
   it("normalizes to 3NF without losing a line, a unit or a penny", async () => {
-    const stats = await withDb(OWNER, async (db) => {
+    const stats = await asOwnerOf("demo", async (db) => {
       // The demo company only, as in the test above: other files add their own companies.
       const { rows } = await db.query<Record<string, string | number>>(`
         select (select count(*)::int from staging.sales_1nf where org_id = 'demo')                    as lines_1nf,
@@ -99,8 +98,9 @@ describe("withDb", () => {
 
   it("refuses a row of one company that points at another company's row", async () => {
     // The company is in every key, so the foreign key itself refuses this, whatever the
-    // code does. Rolled back, because other test files share this database.
-    const error = await withDb(env.HYPERDRIVE, async (db) => {
+    // code does. As the superuser, which bypasses row-level security: this checks the key
+    // on its own, not the policies. Rolled back, because other test files share this database.
+    const error = await asAdmin(async (db) => {
       await db.query("begin");
       try {
         await db.query(
