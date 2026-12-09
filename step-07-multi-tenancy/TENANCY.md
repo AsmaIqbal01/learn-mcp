@@ -1,7 +1,7 @@
 # Tenancy decision record: Stockroom sales server (step 7)
 
 **Status:** decided, 2026-12-09. **Applies to:** `learn-mcp-step-07` and the steps after it.
-**Test results:** still to come, from the cross-tenant suite in `test/tenancy/` (prompt 7). The section at the end is where they go.
+**Test results:** the cross-tenant suite in `test/tenancy/` passes, 53 tests (section 4).
 
 Stockroom sells one sales assistant to many small distributors and retailers. Each customer company is a **tenant**: its people sign in through Better Auth's organization plugin, and its sales rows live in Neon. This record compares three ways to keep tenants' data apart, records the choice, and lists every place the server touches company data, with how each one gets the company.
 
@@ -108,7 +108,44 @@ Today, `src/auth/protect.ts` builds an `Identity { userId, orgId, role }` from t
 
 ## 4. Test results
 
-*To fill in after prompt 7, from `npm test`.*
-- Shared-tier company A against company B: …
-- Dedicated-tier company against shared-tier: …
-- Removed member, demoted admin, a company ID in a tool argument, a company the user doesn't belong to: …
+**Run on 2026-12-09**, against the local Docker Postgres (`npm run db:test:up`), never a Neon branch. Each file was run on its own (`npx vitest run test/tenancy/<file>`) because the machine is low on memory. `npm test` runs them too, because Vitest's `include` (`test/**/*.test.ts`) already covers `test/tenancy/`.
+
+**Result: 53 of 53 passed. No attempt reached the other company.**
+
+**The two companies** (`test/tenancy/fixtures.ts`). Every test file signs up two new companies:
+- **A**, on the shared tier;
+- **B**, on the dedicated tier, with its data only in its own database (`HYPERDRIVE_ENTERPRISE`).
+
+Each company has:
+- an admin and a member;
+- the demo sales data;
+- a secret that only it has: a customer, an email, a city, a product, an order number, a currency and a sales threshold.
+
+Every test runs in **both directions**: A against B, then B against A. A test passes only if:
+- none of the other company's secrets or IDs appears in any answer (apart from values the attacker typed in itself);
+- for tool calls, a snapshot of the other company is unchanged afterwards (row counts, settings, members, invitations);
+- the attacker still gets its **own** secret back, so a check can't pass just by returning nothing.
+
+| File | What it tries | Tests | Result |
+|---|---|---|---|
+| `tools.test.ts` | Every tool, as admin and as member, aimed at the other company:<br>• its secret customer, email and product as filters and inputs<br>• `create_order` for its customer and its product<br>• `remove_member` and `invite_member` with its people's emails<br>• **guessed order IDs**: `list_orders` cursors built from the other company's real internal order ID.<br>A coverage test fails if a tool is added without an entry. | 13 | Passed. Nothing leaked or changed. The forged cursors returned the attacker's own orders. |
+| `resources-prompts.test.ts` | The server registers no resources or prompts (notes were in steps 2 to 4, and skills come in step 10). So the tests:<br>• check that the resource, template and prompt lists are empty (they fail if one is added without a test here);<br>• read 10 **guessed URIs** naming the other company (`note://`, `notes://`, `stockroom://orders/<no>`, `kv://org:<id>:settings`, `ui://…`, `file:///…`);<br>• get guessed prompt names with the other company's ID as an argument;<br>• call all of these with a token for the other company. | 8 | Passed. Every read and get was refused with an error and leaked nothing. With the other company's token: 403. |
+| `kv.test.ts` | **KV keys:**<br>• run every tool against the other company, then compare every key under `org:<other>:`;<br>• plant a value under the other company's key;<br>• pass `key`, `cacheKey` or `orgId` as tool arguments;<br>• forge company IDs built to make a key read as the other company's (`A:org:B`, `B:settings`, a trailing space, upper case);<br>• call `tenantKey` and `tenantObjectName` with `:` injected. | 9 | Passed:<br>• the other company's keys were unchanged, and the attacker only used keys under `org:<own>:`;<br>• the planted value was never served;<br>• the arguments were refused by the strict schemas;<br>• every forged ID got 403;<br>• the helpers throw on any `:`. |
+| `rls.test.ts` | **A query with its WHERE clause removed**, in two ways:<br>• raw `select * from <table>` with no WHERE, as the Worker's role, on every company table in **both** databases;<br>• every tool, with every `org_id = $1` in its real SQL replaced by an always-true condition. A spy on `pg`'s `Client.query` does this, and the test checks that the spy really rewrote queries. | 7 | Passed:<br>• with no company set, the Worker's role sees 0 rows in every table of both databases;<br>• with the attacker's company set, every row returned is the attacker's own;<br>• every read tool gave **exactly the same answer** with its filters stripped. Row-level security alone kept the other company out, on both tiers. |
+| `switching.test.ts` | **Switching to a company the user doesn't belong to:**<br>• a signed token naming the other company, for the admin and the member, on `tools/list` and every tool call;<br>• the other company named in a tool argument, in 6 spellings, on every tool;<br>• `list_my_companies`;<br>• Better Auth's `organization/set-active` with a real browser session. | 8 | Passed:<br>• the forged tokens got 403 before any tool ran;<br>• every argument spelling was refused by the strict schemas;<br>• `list_my_companies` listed exactly the caller's own two companies;<br>• set-active answered 403 `USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION`. |
+| `removal.test.ts` | **Access after removal**, on each tier:<br>• a member removed with `remove_member` tries every tool, resource and prompt with the same unexpired token;<br>• then with a fresh token for that company (as if they reconnected);<br>• then from their own personal company;<br>• a demoted admin tries every admin tool. | 8 | Passed:<br>• the removed member got 403 on every request, on the very next call, on both tiers. The refusal comes before the router, so the dedicated database is never reached;<br>• from their personal company, nothing of the old one showed;<br>• the demoted admin got "Forbidden (403)" on all four admin tools, and the company was unchanged. |
+
+By tier and attack:
+- **Shared-tier A against dedicated-tier B:** every attempt above failed.
+- **Dedicated-tier B against shared-tier A:** every attempt above failed.
+- **Removed member, demoted admin, a company ID in a tool argument, a company the user doesn't belong to:** all refused. The removed member and the user without membership got 403 at the token check. The demoted admin and the company arguments were refused inside the tools.
+
+**What the first run found, and what changed.** The first run had 4 failures, all in `switching.test.ts`: two tests, each failing in both directions. Both were wrong expectations in the tests, not leaks:
+1. **`list_my_companies`.** The test looked for the attacker's company ID, but the tool shows names and roles, never IDs. It now compares the exact list of companies, which is stricter: an extra company also fails it.
+2. **`set-active`.** After the refused switch, the test expected the session to keep the attacker's company. Better Auth instead clears it to `null`. The refusal itself was correct (403). The test now pins the exact 403 and its error code, and checks that the active company is not the other company and is exactly `null`.
+
+**Found along the way, accepted.** When someone asks to switch to a company they don't belong to, Better Auth clears the session's active company. Until they pick one of their own companies, the company picker shows again and consent refuses "no company", so no token is issued. This fails in the safe direction. It is recorded here, and `switching.test.ts` pins it, so a change in Better Auth shows up.
+
+**Notes on the run:**
+- The `rls.test.ts` stripped-filter test calls every tool three times, so it has a 120-second timeout instead of the default 30.
+- The runs log `db_connection_error … This socket has been closed`. These lines come from `pg` closing connections after the work is done (the seed script logs the same). No test depends on them.
