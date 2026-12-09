@@ -218,3 +218,9 @@ Testing in Claude and ChatGPT showed me that a working tool is not enough. Claud
 Tenant isolation is enforced on the server. The org_id comes from the sign-in token, never from the model, so a new company sees 0 revenue, not ours.
 
 Next time I will write tool descriptions more carefully, and test each tool by name before I deploy.
+
+**What I learned:** In a normalized design each fact lives in one table, so updates happen in one place, and a product's current price and its price on the day of sale are two different facts.
+
+**What was hard, and how I got past it:** Claude kept picking the wrong tool for the two-cities question; I found the cause was the tool description, tested the tool by name, and checked the answer against my database.
+
+**What I will learn next, on my own:** How to write clear MCP tool descriptions, so the model chooses the right tool without being told its name.
