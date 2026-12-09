@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { Identity } from "./auth/identity.js";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.js";
 import { registerCompareDesigns } from "./tools/compare-designs.js";
+import { registerCreateOrder } from "./tools/create-order.js";
 import { registerDescribeSchema } from "./tools/describe-schema.js";
 import { registerGetSalesSummary } from "./tools/get-sales-summary.js";
 import { registerListCompanyMembers } from "./tools/list-company-members.js";
@@ -31,6 +32,9 @@ export function createServer(caller: Identity): McpServer {
   // small enough for the model's context.
   registerListOrders(server, caller);
   registerGetSalesSummary(server, caller);
+
+  // The first tool that writes (step 6): one order and its items, in one transaction.
+  registerCreateOrder(server, caller);
 
   // Company administration (step 4).
   registerListCompanyMembers(server, caller);
