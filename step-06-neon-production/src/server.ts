@@ -3,7 +3,9 @@ import type { Identity } from "./auth/identity.js";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question.js";
 import { registerCompareDesigns } from "./tools/compare-designs.js";
 import { registerDescribeSchema } from "./tools/describe-schema.js";
+import { registerGetSalesSummary } from "./tools/get-sales-summary.js";
 import { registerListCompanyMembers } from "./tools/list-company-members.js";
+import { registerListOrders } from "./tools/list-orders.js";
 
 // The factory the handler calls on every request. It builds a brand-new McpServer for
 // one caller, registers the tools and returns it. The server answers that one request and
@@ -24,6 +26,11 @@ export function createServer(caller: Identity): McpServer {
   registerDescribeSchema(server, caller);
   registerAnswerBusinessQuestion(server, caller);
   registerCompareDesigns(server, caller);
+
+  // Production read tools (step 6): orders one page at a time, and grouped totals, both
+  // small enough for the model's context.
+  registerListOrders(server, caller);
+  registerGetSalesSummary(server, caller);
 
   // Company administration (step 4).
   registerListCompanyMembers(server, caller);

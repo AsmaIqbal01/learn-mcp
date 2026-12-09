@@ -18,11 +18,18 @@ beforeAll(async () => {
 type Rows = Record<string, string | number | null>[];
 
 describe("the tool list", () => {
-  it("offers the three sales tools, all read-only, and no notes tools", async () => {
+  it("offers the sales tools, all read-only, and no notes tools", async () => {
     const body = await rpc("tools/list");
     const tools = (body.result as { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] }).tools;
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(["answer_business_question", "compare_designs", "describe_schema", "list_company_members"]);
+    expect(names).toEqual([
+      "answer_business_question",
+      "compare_designs",
+      "describe_schema",
+      "get_sales_summary",
+      "list_company_members",
+      "list_orders",
+    ]);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
   });
 });

@@ -3,13 +3,8 @@ import { z } from "zod";
 import type { Identity } from "../auth/identity.js";
 import { Row } from "../sales/db.js";
 import { answerQuestion, QUESTION_NAMES, QUESTIONS } from "../sales/questions.js";
+import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
-
-// A calendar date, checked to be a real one (no 2026-02-30).
-const Day = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use the YYYY-MM-DD format, for example 2026-06-01.")
-  .refine((value) => new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "That isn't a real date.");
 
 // The model picks a question by name and may narrow it. There is no way to pass SQL, a
 // table name or a company: strictObject refuses any other argument.
