@@ -51,7 +51,7 @@ describe("localAdminUrl", () => {
 });
 
 describe("evals/retrieval.json", () => {
-  it("has twelve questions, six per company, one off-topic each, and a pass mark for the test embedder", async () => {
+  it("has twelve questions, six per company, one off-topic each, and a pass mark for each model", async () => {
     const set = await readQuestionSet();
     expect(set.questions).toHaveLength(12);
     for (const company of ["company-a", "company-b"]) {
@@ -60,6 +60,8 @@ describe("evals/retrieval.json", () => {
       expect(mine.filter((q) => q.expect === "abstain")).toHaveLength(1);
     }
     expect(set.passMarks["test-lexicon-v1"]).toEqual({ found: 8, abstained: 2 });
+    // From the measured run with bge-m3 (NOTES.md): every answer found, both off-topic abstained.
+    expect(set.passMarks["@cf/baai/bge-m3"]).toEqual({ found: 10, abstained: 2 });
     expect(set.productCodes.questions).toHaveLength(3);
   });
 });

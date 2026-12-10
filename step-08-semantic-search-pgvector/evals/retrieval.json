@@ -1,8 +1,9 @@
 {
   "about": "The retrieval question set for search_sales_policy (npm run eval:retrieval). Questions are in a user's own words, not the policy's. Each expects the file and line of the rule that answers it, or \"abstain\" when the company's policies don't cover it. company names a policy set under policies/.",
-  "passMarksAbout": "The lowest score each model may get before the eval fails. test-lexicon-v1 is set to its score on 2026-12-11 (8 of 10 found, 2 of 2 abstained): the questions stay as a user would word them, and CI fails if the score drops. The test embedder checks the pipeline, not quality; bge-m3 gets its own pass mark once the threshold is tuned with npm run eval:retrieval:real.",
+  "passMarksAbout": "The lowest score each model may get before the eval fails. test-lexicon-v1 is set to its score on 2026-12-11 (8 of 10 found, 2 of 2 abstained): the questions stay as a user would word them, and CI fails if the score drops. The test embedder checks the pipeline, not quality; @cf/baai/bge-m3 is set from the measured run (npm run eval:retrieval:real, 2026-12-11) at threshold 0.5: 10 of 10 found, 2 of 2 abstained (see NOTES.md).",
   "passMarks": {
-    "test-lexicon-v1": { "found": 8, "abstained": 2 }
+    "test-lexicon-v1": { "found": 8, "abstained": 2 },
+    "@cf/baai/bge-m3": { "found": 10, "abstained": 2 }
   },
   "questions": [
     { "company": "company-a", "question": "Can I knock 15% off for a brand-new customer?", "expect": { "file": "discounts.md", "line": 8 } },
