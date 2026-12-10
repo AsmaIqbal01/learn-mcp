@@ -1,0 +1,79 @@
+{
+	// Cloudflare reads this file when you run `wrangler dev` or `wrangler deploy`.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The Worker's name, and so its URL: learn-mcp-step-08.<your-subdomain>.workers.dev
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	// Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
+	// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+	"compatibility_date": "2026-12-10",
+	// The business database: Neon Postgres, reached through Hyperdrive (below).
+	//
+	// The auth database: Better Auth's users, sessions, OAuth clients, companies and
+	// members, and nothing else (business data goes to Neon from step 5). The code reads
+	// it as env.AUTH_DB. Migrations live in ./migrations and are applied with
+	// `wrangler d1 migrations apply`; wrangler dev and the tests use a local copy.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "e262cb4f-aa75-49c9-a0ed-b64515598cea",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Where this Worker is reached once deployed. Better Auth builds every URL it hands
+	// out from this, and the token audience is BETTER_AUTH_URL + "/mcp". Not a secret,
+	// so it lives here; .dev.vars overrides it with http://localhost:8787 for wrangler dev.
+	// BETTER_AUTH_SECRET is a secret: `wrangler secret put` for production, .dev.vars locally.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.asma-mcp.workers.dev"
+	},
+	// The business database, through Cloudflare Hyperdrive, which pools connections to the
+	// step-08 Neon branch. The code reads env.HYPERDRIVE.connectionString (src/db/client.ts).
+	// The config was created with --caching-disabled: Hyperdrive's query cache doesn't see
+	// which company a transaction set, so it could hand one company's rows to another.
+	// It logs in as the connector role (migration 0006), with the branch's DIRECT string:
+	// Hyperdrive does its own pooling, so it doesn't go through Neon's pooler.
+	// No connection string or password here. Locally, wrangler dev reads one from
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env.dev (the dev branch);
+	// the tests use the local Docker Postgres (vitest.config.ts).
+	//
+	// HYPERDRIVE_ENTERPRISE: the enterprise tier's own Neon database (TENANCY.md), in its own
+	// Neon project, with its own Hyperdrive config, also created with --caching-disabled and
+	// also logging in as the connector role. The tenants registry routes a dedicated company
+	// here by this binding name (src/tenant/router.ts). Locally, wrangler dev reads
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE from .env.dev.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// learn-mcp-step-08, created with caching disabled.
+			"id": "34a1649bb14f4d83b173331ade8dac10"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			// learn-mcp-step-08-enterprise, created with --caching-disabled.
+			"id": "aa5a7b27d27440b89a7eec07d23627bf"
+		}
+	],
+	// A short-lived cache for per-company settings (src/settings/settings.ts). Every key
+	// starts with the company, built by tenantKey(ctx, ...) (src/tenant/names.ts), and Neon
+	// stays the source of truth. wrangler dev and the tests use a local copy.
+	"kv_namespaces": [
+		{
+			"binding": "CACHE",
+			// learn-mcp-step-08-cache.
+			"id": "883ce7f34bbc480e908411615b53495f"
+		}
+	],
+	// Workers AI, for embeddings: bge-m3 turns a question or a policy rule into 1,024
+	// numbers (src/retrieval/embed.ts). There is no local copy of Workers AI, so wrangler dev
+	// calls Cloudflare too (you must be logged in). The tests never call it: they use the
+	// test embedder (EMBEDDINGS=test) with remote bindings off (vitest.config.ts).
+	"ai": {
+		"binding": "AI"
+	},
+	// Workers logs, so you can see each request in the Cloudflare dashboard.
+	"observability": {
+		"enabled": true
+	}
+}

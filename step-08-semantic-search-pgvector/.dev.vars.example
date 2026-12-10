@@ -1,0 +1,13 @@
+# Local values for `wrangler dev`. Copy this file to .dev.vars (git-ignored) and fill it in.
+# Never put real values in this file: it is committed to your public fork.
+
+# Signs Better Auth's cookies and the OAuth request passed to the sign-in page.
+# Generate one with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-value
+
+# Overrides the deployed URL in wrangler.jsonc while you run the Worker locally.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The business database is no longer here: the Worker reaches it through the HYPERDRIVE
+# binding. For `npm run dev`, its local connection string (the step-08-dev branch, as the
+# connector role) goes in .env.dev; see .env.example.
