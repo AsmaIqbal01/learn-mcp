@@ -1,0 +1,54 @@
+# Step 08 in CI: typecheck, every test, and the retrieval question set with the test
+# embedder. No secrets and no Cloudflare or Neon account: the tests and the eval run on a
+# throwaway Postgres with pgvector started here, the same image as npm run db:test:up.
+name: step-08
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stockroom_test
+        # Port 54328, as in test/test-database.ts.
+        ports:
+          - 54328:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # The Workers tests set up the database roles (test/global-setup.ts), which the
+      # eval's connector-role reads rely on, so they run first.
+      - run: npm test
+      # Fails the build if found-in-the-top-three or correct abstentions drops below the
+      # test embedder's pass mark in evals/retrieval.json.
+      - run: npm run eval:retrieval

@@ -1,0 +1,30 @@
+{
+  "about": "The retrieval question set for search_sales_policy (npm run eval:retrieval). Questions are in a user's own words, not the policy's. Each expects the file and line of the rule that answers it, or \"abstain\" when the company's policies don't cover it. company names a policy set under policies/.",
+  "passMarksAbout": "The lowest score each model may get before the eval fails. test-lexicon-v1 is set to its score on 2026-12-11 (8 of 10 found, 2 of 2 abstained): the questions stay as a user would word them, and CI fails if the score drops. The test embedder checks the pipeline, not quality; bge-m3 gets its own pass mark once the threshold is tuned with npm run eval:retrieval:real.",
+  "passMarks": {
+    "test-lexicon-v1": { "found": 8, "abstained": 2 }
+  },
+  "questions": [
+    { "company": "company-a", "question": "Can I knock 15% off for a brand-new customer?", "expect": { "file": "discounts.md", "line": 8 } },
+    { "company": "company-a", "question": "What's the biggest discount any order can ever get?", "expect": { "file": "discounts.md", "line": 7 } },
+    { "company": "company-a", "question": "Can a customer send back goods they've already opened?", "expect": { "file": "returns.md", "line": 6 } },
+    { "company": "company-a", "question": "A shop's invoice is overdue. Can they still place orders?", "expect": { "file": "credit-terms.md", "line": 7 } },
+    { "company": "company-a", "question": "Does a buyer get anything off for paying quickly?", "expect": { "file": "credit-terms.md", "line": 9 } },
+    { "company": "company-a", "question": "What's the weather going to be like in Lahore tomorrow?", "expect": "abstain" },
+
+    { "company": "company-b", "question": "How much off can a rep give without permission?", "expect": { "file": "discounts.md", "line": 5 } },
+    { "company": "company-b", "question": "Do pallet orders get a bulk discount?", "expect": { "file": "discounts.md", "line": 9 } },
+    { "company": "company-b", "question": "A box arrived broken. What do we need for a refund?", "expect": { "file": "returns.md", "line": 7 } },
+    { "company": "company-b", "question": "Do we charge interest when a client pays late?", "expect": { "file": "credit-terms.md", "line": 8 } },
+    { "company": "company-b", "question": "Can a brand-new customer buy on credit straight away?", "expect": { "file": "credit-terms.md", "line": 6 } },
+    { "company": "company-b", "question": "Who won the cricket match last night?", "expect": "abstain" }
+  ],
+  "productCodes": {
+    "about": "Questions that name a product by a code-like size (750ml, 50m, 24 x 500ml), to compare search by words with search by meaning (find_products). Answered from company-a's catalog; the expected answer is a product name.",
+    "questions": [
+      { "question": "Do we sell the 750ml spray?", "expect": "Multi-Surface Spray 750ml" },
+      { "question": "What's the price of the 50m roll?", "expect": "Baking Paper (50m)" },
+      { "question": "Is the 24 x 500ml pack still in the catalog?", "expect": "Sparkling Water (24 x 500ml)" }
+    ]
+  }
+}

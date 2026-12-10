@@ -188,7 +188,7 @@ export function workersAiEmbedder(accountId: string, token: string): Embedder {
   };
 }
 
-function chooseEmbedder(): Embedder {
+export function chooseEmbedder(): Embedder {
   if (process.env.EMBEDDINGS === "test") return async (texts) => testEmbed(texts);
   const token = process.env.WORKERS_AI_API_TOKEN;
   const accountId = process.env.WORKERS_AI_ACCOUNT_ID;

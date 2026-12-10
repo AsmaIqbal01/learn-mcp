@@ -23,6 +23,8 @@
     "neon:seed:step": "node --env-file=.env.step-08 scripts/seed-company.ts",
     "embed:dev": "node --env-file=.env.dev --env-file-if-exists=.env.ai scripts/embed.ts",
     "embed:step": "node --env-file=.env.step-08 --env-file-if-exists=.env.ai scripts/embed.ts",
+    "eval:retrieval": "node scripts/retrieval-eval.ts --test-embedder",
+    "eval:retrieval:real": "node --env-file=.env.ai scripts/retrieval-eval.ts",
     "db:test:up": "docker run -d --name learn-mcp-step-08-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=stockroom_test -p 54328:5432 pgvector/pgvector:pg18",
     "db:test:down": "docker rm -f learn-mcp-step-08-pg"
   },
