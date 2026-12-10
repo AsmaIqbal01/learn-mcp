@@ -147,5 +147,5 @@ By tier and attack:
 **Found along the way, accepted.** When someone asks to switch to a company they don't belong to, Better Auth clears the session's active company. Until they pick one of their own companies, the company picker shows again and consent refuses "no company", so no token is issued. This fails in the safe direction. It is recorded here, and `switching.test.ts` pins it, so a change in Better Auth shows up.
 
 **Notes on the run:**
-- The `rls.test.ts` stripped-filter test calls every tool three times, so it has a 120-second timeout instead of the default 30.
+- Three tests have a 120-second timeout instead of the default 30, because each sends dozens of tool calls and timed out on a slow machine: the stripped-filter test in `rls.test.ts` (every tool, three times), the tool-argument test in `switching.test.ts` (every tool, six spellings) and the personal-company test in `removal.test.ts`. Their assertions are unchanged.
 - The runs log `db_connection_error … This socket has been closed`. These lines come from `pg` closing connections after the work is done (the seed script logs the same). No test depends on them.

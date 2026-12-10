@@ -84,7 +84,8 @@ describe("cross-tenant: switching to a company the user doesn't belong to", () =
             expectNoSecrets(text, target, JSON.stringify(extra), `${tool} ${JSON.stringify(extra)}`);
           }
         }
-      });
+        // Every tool, six times over: longer than the default 30 seconds on a slow machine.
+      }, 120_000);
 
       it("lists only the caller's own companies in list_my_companies", async () => {
         const { attacker, target } = pair();

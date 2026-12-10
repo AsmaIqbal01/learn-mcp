@@ -77,7 +77,8 @@ describe("cross-tenant: access after removal", () => {
             expectNoSecrets(text, company, JSON.stringify(args), tool);
           }
         }
-      });
+        // Every tool, from the removed person's own company: longer than the default 30 seconds on a slow machine.
+      }, 120_000);
 
       it("refuses a demoted admin every admin tool on the next call, and leaves the company unchanged", async () => {
         const { company } = get();
