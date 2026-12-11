@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import type { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client.js";
+import { type CompanyQuery, useIterativeScan } from "../src/retrieval/rank.js";
 import { asAdmin, asOwnerOf } from "./owner.js";
 import { seedTestCompany } from "./sales.js";
 import { TEST_DEDICATED_ADMIN_URL } from "./test-database.js";
@@ -202,5 +203,40 @@ describe("product descriptions", () => {
         db.query("update products set description_embedding = $2::vector where org_id = $1", [seeded, vector(1024)]),
       ),
     ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("the HNSW index (migration 0013)", () => {
+  it("indexes policy passages for cosine distance, in the shared database and the dedicated one", async () => {
+    const definition = async (db: Client) =>
+      (await db.query<{ indexdef: string }>("select indexdef from pg_indexes where indexname = 'policy_passages_embedding_hnsw'")).rows.map(
+        (row) => row.indexdef,
+      );
+    const shared = await asAdmin(definition);
+    const dedicated = await withDb({ connectionString: TEST_DEDICATED_ADMIN_URL }, definition);
+    for (const found of [shared, dedicated]) {
+      expect(found).toHaveLength(1);
+      // vector_cosine_ops: the index serves <=>, the operator the search orders by.
+      expect(found[0]).toMatch(/USING hnsw \(embedding vector_cosine_ops\)/);
+    }
+  });
+
+  it("turns iterative scans on for the search's transaction only", async () => {
+    const orgId = companyId("iterative");
+    await withDb(env.HYPERDRIVE, async (db) => {
+      const query: CompanyQuery = async (sql, params = []) => (await db.query(sql, [orgId, ...params])).rows;
+      const setting = async () => (await db.query<{ v: string | null }>("select current_setting('hnsw.iterative_scan', true) as v")).rows[0]!.v;
+      // Use a vector first, so pgvector's library (and its settings) is loaded either way.
+      await db.query("select '[1]'::vector");
+      const before = await setting();
+      await db.query("begin");
+      await useIterativeScan(query);
+      const inside = await setting();
+      await db.query("rollback");
+      expect(inside).toBe("strict_order");
+      // Back to the server's default once the transaction ends, so a pooled connection
+      // never carries it into another request.
+      expect(await setting()).toBe(before);
+    });
   });
 });

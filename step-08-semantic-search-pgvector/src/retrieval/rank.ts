@@ -57,19 +57,32 @@ function outcomeOf(kept: number, seen: number, embeddedOtherwise: boolean): Outc
   return kept > 0 ? "found" : seen > 0 ? "not_close_enough" : embeddedOtherwise ? "model_mismatch" : "no_policies";
 }
 
+// The policy search, as one statement, so npm run explain:search can show the plan of
+// exactly what the tool runs. $1 the company, $2 the question's vector, $3 the model.
+export const POLICY_SEARCH_SQL = `select p.document_id, d.title, d.file, p.line, p.content as text,
+       1 - (p.embedding <=> $2::vector) as similarity
+from policy_passages p
+join policy_documents d on d.org_id = p.org_id and d.document_id = p.document_id
+where p.org_id = $1 and p.embedding_model = $3
+order by p.embedding <=> $2::vector
+limit ${MAX_PASSAGES}`;
+
+// If Postgres uses the HNSW index (migration 0013, at many thousands of passages), keep
+// scanning until enough rows pass the company filter, in distance order, instead of
+// stopping at the index's first 40 candidates, which may all be other companies' rows. Off
+// by default before pgvector 1.0, and Neon runs 0.8. For this transaction only (true), so
+// a pooled connection never carries it to another request; ignored when no index is used.
+export async function useIterativeScan(query: CompanyQuery): Promise<void> {
+  // The company is always sent as $1 (src/db/tenant.ts), and Postgres refuses a parameter a
+  // statement doesn't use, so this one names it, harmlessly.
+  await query("select set_config('hnsw.iterative_scan', 'strict_order', true), $1::text as company", []);
+}
+
 export async function nearestPolicies(query: CompanyQuery, vector: number[], model: string, threshold = thresholdFor(model)): Promise<PolicySearch> {
+  await useIterativeScan(query);
   // $1 is the company (added by the transaction), $2 the question's vector, $3 the model:
   // a question is compared only with passages embedded by the same model.
-  const rows = await query<PolicyPassage>(
-    `select p.document_id, d.title, d.file, p.line, p.content as text,
-            1 - (p.embedding <=> $2::vector) as similarity
-     from policy_passages p
-     join policy_documents d on d.org_id = p.org_id and d.document_id = p.document_id
-     where p.org_id = $1 and p.embedding_model = $3
-     order by p.embedding <=> $2::vector
-     limit ${MAX_PASSAGES}`,
-    [toVectorLiteral(vector), model],
-  );
+  const rows = await query<PolicyPassage>(POLICY_SEARCH_SQL, [toVectorLiteral(vector), model]);
   // Only asked when nothing came back: does the company have passages from another model?
   const storedModels =
     rows.length > 0

@@ -116,3 +116,86 @@ Both are limits of a word-list embedder, which is there to check the pipeline (s
 line numbers, company scoping, the threshold and citations) with no network. bge-m3 finds
 both: row 3 ranks `credit-terms.md:7` first (0.717), and row 8 has `returns.md:7` in its
 top three. Quality is measured only by the real-model run.
+
+## Indexes, `EXPLAIN` and cost (`npm run explain:search`)
+
+Measured on 2026-12-11 on the local Docker Postgres (pgvector 1.0) with the test embedder,
+in a throwaway database, running the tool's own SQL (`POLICY_SEARCH_SQL` in
+`src/retrieval/rank.ts`) as the connector role under row-level security. Times are the
+second run of each query (cached), on a laptop; only the comparisons matter.
+
+### At this step's size: no index is used
+
+With one company's fifteen passages, Postgres reads that company's rows through the
+primary key (`Bitmap Index Scan on policy_passages_pkey`), computes all fifteen distances
+and sorts them (`Sort`, top-N heapsort). The HNSW index (migration 0013) exists but isn't
+used: an exact search of fifteen rows is cheaper than walking the index, and it is exact.
+It stays that way for a small company even beside a large one: the planner sees from the
+statistics that this company has few rows.
+
+### When the index starts to matter
+
+| Search | Plan | Time |
+|---|---|---|
+| Company with 20,000 passages, index allowed | `Index Scan using policy_passages_embedding_hnsw` | 9 ms |
+| Same company, index scans off (exact) | `Seq Scan`, then sort all 20,000 distances | 625 ms |
+| Small company (15 passages) beside it | primary key, then sort 15 | 27 ms |
+
+An exact search costs one distance per passage of the company: fine at hundreds, slow at
+tens of thousands (the first, uncached exact run took 12.8 s, reading every vector from
+disk). HNSW reads a small part of a graph instead. It is approximate: it can miss a
+passage an exact search would find, a trade the question set would show.
+
+Building the index costs too: loading 20,000 passages took 87 s with the index dropped, and
+building it afterwards 209 s; with the index kept, the same load took about ten minutes,
+because every insert updates the graph. Bulk loads drop the index and build it once.
+
+### Why the search turns iterative scans on
+
+The index is shared by every company. HNSW returns its nearest candidates (40 by default,
+`hnsw.ef_search`), and only then do row-level security and `org_id = $1` drop other
+companies' rows. With 20,000 passages from another company closer to the question, and the
+planner pushed onto the index (`enable_sort` off, standing in for a cached plan that
+doesn't know the company is small):
+
+| Iterative scans | Passages returned | Plan detail |
+|---|---|---|
+| off (the default before pgvector 1.0; Neon runs 0.8.7) | **0 of 3** | `Rows Removed by Filter: 40` |
+| `strict_order` (what `nearestPolicies` sets) | 3 of 3 | `Rows Removed by Filter: 19780`, 484 ms |
+
+Without iterative scans the small company would be told its policies don't cover the
+question: a false abstention caused by another company's data, though no row of theirs is
+ever shown. So `useIterativeScan()` in `src/retrieval/rank.ts` sets
+`hnsw.iterative_scan = strict_order` for the search's transaction only. The cost is visible
+too: scanning 19,780 other rows to find three is slower than the exact search, which is why
+the planner normally picks the exact path for a small company. At real scale with many
+companies, the next steps would be a partial index per large company or per tier, or
+partitioning by company; not needed at this size.
+
+### Storage per 1,000 passages (measured)
+
+| | MB per 1,000 passages |
+|---|---|
+| Table, with TOAST (vectors, text, row overhead) | 5.39 |
+| HNSW index | 7.81 |
+| Together | 13.20 |
+
+One `vector(1024)` alone is 4 × 1,024 + 8 = 4,104 bytes (about 4 MB per 1,000); the table
+adds the rule text and row overhead, and the index stores the vectors again plus the graph.
+
+### Workers AI cost of embedding (estimate)
+
+bge-m3 costs $0.012 per million input tokens, or 1,075 neurons per million, and the free
+plan includes 10,000 neurons a day (Cloudflare's Workers AI pricing page, read 2026-12-11).
+This step's rules average 84 characters, about 21 tokens at four characters a token (an
+estimate: the real count depends on bge-m3's tokenizer).
+
+| Per 1,000 rules | |
+|---|---|
+| Tokens | about 21,000 |
+| Neurons | about 23 |
+| Cost | about $0.00025 |
+| Rules a day inside the free 10,000 neurons | about 440,000 |
+
+Each search embeds one question too (about 15 tokens, a few hundredths of a neuron), so
+storage, not embedding, is what grows the bill.

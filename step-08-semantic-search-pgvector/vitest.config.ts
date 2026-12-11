@@ -62,7 +62,10 @@ export default defineConfig({
     // take longer than Vitest's default 5 seconds.
     testTimeout: 30_000,
     // Setup hooks sign up users (a deliberately slow password hash each) and seed whole
-    // companies of sales data, which takes longer than Vitest's default 10 seconds.
-    hookTimeout: 30_000,
+    // companies of sales data, which takes longer than Vitest's default 10 seconds. From
+    // step 8 they also embed and load policies, into a table with an HNSW index (migration
+    // 0013): the heaviest files (test/search.test.ts, the tenancy files) passed 30 seconds
+    // on a busy machine, so setup gets two minutes. A test itself still gets 30 seconds.
+    hookTimeout: 120_000,
   },
 });
