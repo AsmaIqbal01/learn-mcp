@@ -1,6 +1,10 @@
 // The Worker's configuration, read by the Cloudflare CLI (`cf dev`, `cf deploy`) and by
 // the tests. Generated from step 8's wrangler.jsonc by `cf migrate`, then finished by hand.
 import { bindings, defineConfig } from "cf/config";
+// The Worker's module itself, not just its path, so cf knows what it exports and the tests
+// get a typed exports.default (cloudflare:workers). The cf-worker attribute tells cf to
+// treat the file as the Worker rather than run it inside this config.
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
 	worker: {
@@ -9,7 +13,7 @@ export default defineConfig({
 		// Today's date in UTC when this step was created. A local date ahead of UTC is rejected.
 		// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
 		compatibilityDate: "2026-12-12",
-		entrypoint: "src/index.ts",
+		entrypoint,
 		// Workers logs, so you can see each request in the Cloudflare dashboard.
 		observability: {
 			enabled: true,

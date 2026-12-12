@@ -18,21 +18,22 @@ for (const set of await readdir("./policies")) {
   }
 }
 
-// The HYPERDRIVE binding (wrangler.jsonc), pointed at the local Docker Postgres the run
+// The HYPERDRIVE binding (cloudflare.config.ts), pointed at the local Docker Postgres the run
 // owns (test/global-setup.ts) and logged in as the connector role, as the deployed Worker
-// is. This is the variable wrangler dev reads too. It is set here, unconditionally, so a
+// is. This is the variable local dev reads too. It is set here, unconditionally, so a
 // value left in your shell can never point the tests at a Neon branch.
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = TEST_CONNECTOR_URL;
 // The enterprise tier's binding, pointed at the local stand-in for its dedicated database.
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE = TEST_DEDICATED_CONNECTOR_URL;
 
 // Runs the tests inside the real Workers runtime (workerd), configured from the
-// same wrangler.jsonc the Worker deploys with, so tests see what production sees.
+// same cloudflare.config.ts the Worker deploys with, so tests see what production sees.
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
-      // No remote bindings: the AI binding (wrangler.jsonc) would otherwise reach Workers
+      // Reads cloudflare.config.ts, the same config the Worker deploys with.
+      config: true,
+      // No remote bindings: the AI binding (cloudflare.config.ts) would otherwise reach Workers
       // AI on Cloudflare, which needs a login and the network. The tests embed with the
       // test embedder instead (EMBEDDINGS below), so CI runs with no Cloudflare account.
       remoteBindings: false,
