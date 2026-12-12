@@ -70,6 +70,12 @@ which starts every file at once, stalled for over 10 minutes before any test ran
 Re-run on their own (`npx vitest run test/tenancy/kv.test.ts test/router.test.ts`), both
 files passed, 21 of 21 tests in 75 seconds, so the timeouts came from load on the machine.
 
+**In CI (GitHub Actions run 49029074556, commit `63d046c`):** everything passed. Typecheck
+passed after the workflow copies `.dev.vars.example` to `.dev.vars`; before that change it
+failed with "Property 'BETTER_AUTH_SECRET' does not exist on type 'Env'". Worker tests: 25 of
+25 files, 309 of 309 tests, in 38 seconds. Node script tests: 7 of 7 files, 47 of 47 tests.
+`npm run eval:retrieval` with the test embedder: found 8, abstained 2, which meets its pass mark.
+
 ## Retrieval question set (`evals/retrieval.json`)
 
 Twelve questions, six per company (`policies/company-a`, `policies/company-b`): five that the
