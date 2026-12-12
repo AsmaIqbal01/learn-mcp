@@ -1,5 +1,75 @@
 # Step 08 notes: search by meaning with pgvector
 
+## Deployment and manual tests (2026-12-13)
+
+**Live server:** https://learn-mcp-step-08.asma-mcp.workers.dev/mcp
+
+Tested in Claude and ChatGPT as users of two companies:
+
+| Company | Tier | Test | Result |
+|---|---|---|---|
+| A | shared (`HYPERDRIVE`) | Discount limit for a new customer | 15%, above that the sales manager approves |
+| B | dedicated (`HYPERDRIVE_ENTERPRISE`) | Same question | 10%, above that the sales director approves |
+| A | shared | A question about holidays, which the policies don't cover | Abstained, said the policies don't cover it |
+| A | shared | "What do we sell that would suit a snack shelf?" (`find_products`) | Salted Crisps, Mixed Nuts and Oat Biscuits |
+
+Screenshots in this folder:
+
+- `claude.png`, `chatgpt.png`: the server connected
+- `claude-company-a-signin.png`: signing in as company A
+- `claude-company-a-list-companies.png`, `chatgpt-company-a-list-companies.png`: `list_my_companies` for A
+- `claude-company-a-discount.png`, `chatgpt-company-a-discount.png`: A's 15% rule
+- `claude-companyB.png`: B's 10% rule
+- `claude-company-a-holiday-abstain.png`, `chatgpt-company-a-holiday-abstain.png`: the abstention
+- `claude-company-a-product-search.png`: the snack shelf search
+
+## Fixes made after deploying
+
+**A junk tenants row.** Running `npm run neon:tenant:step -- B_ORG_ID dedicated
+HYPERDRIVE_ENTERPRISE` with the placeholder left in created a tenants registry row for a
+company called "B_ORG_ID", which doesn't exist. It was the only effect: the registry isn't
+cached, and the script copies no data. The table has no DELETE policy on purpose, so the
+Worker can never delete a company. The owner role, which bypasses row-level security,
+removed that one row in a transaction that would have rolled back unless exactly one row
+matched `org_id`, `tier` and `database_binding`. Afterwards A and B's rows were unchanged.
+
+**`scripts/tenant-tier.ts` now refuses unknown companies.** Before it touches Neon, it
+checks that the ID has a row in the sign-in database's `organization` table (D1), and
+stops with "nothing was changed" if not, or if D1 can't be asked. `neon:tenant:step` asks
+the deployed D1 (`--d1=remote`), and `neon:tenant:dev` asks the local copy (`--d1=local`).
+The existing ID format check runs first, so the ID can't change the query.
+`test/node/tenant-tier.test.ts` covers it with a fake Wrangler. My local D1 copy was never
+migrated, so `neon:tenant:dev` refuses every ID until the auth migrations are applied
+locally: the check fails closed.
+
+**Products showed 0.** `embed:step` reported "products 0" for A because A and B had no
+sales data at all on the step-08 branches. Each step gets a new D1, so signing up in step
+8 gave the companies new IDs. The Neon branch, copied from step 7, still holds the earlier
+steps' companies under their old IDs, and the seed was never run for the new ones. Fixed
+by seeding each company into its own database, then embedding again:
+
+    npm run neon:seed:step -- <A's orgId>
+    npm run neon:seed:step -- <B's orgId> HYPERDRIVE_ENTERPRISE
+    npm run embed:step -- <A's orgId> company-a
+    npm run embed:step -- <B's orgId> company-b
+
+Each company now has 13 products, all 13 embedded with bge-m3 (Salted Crisps included),
+124 orders and 15 policy passages, in its own database only.
+
+## Test run (2026-12-13)
+
+| Suite | Files | Tests |
+|---|---|---|
+| Worker tests (`npx vitest run --maxWorkers=2`) | 23 of 25 passed | 305 of 309 passed |
+| Node script tests (`vitest.node.config.ts`) | 7 of 7 passed | 47 of 47 passed |
+
+The 4 failures were timeouts at the 30-second test limit, not wrong results: three in
+`test/tenancy/kv.test.ts` (each calls every tool in a loop) and one in
+`test/router.test.ts`. The run took 19.7 minutes on a busy laptop. A plain `npm test`,
+which starts every file at once, stalled for over 10 minutes before any test ran.
+Re-run on their own (`npx vitest run test/tenancy/kv.test.ts test/router.test.ts`), both
+files passed, 21 of 21 tests in 75 seconds, so the timeouts came from load on the machine.
+
 ## Retrieval question set (`evals/retrieval.json`)
 
 Twelve questions, six per company (`policies/company-a`, `policies/company-b`): five that the
@@ -199,3 +269,11 @@ estimate: the real count depends on bge-m3's tokenizer).
 
 Each search embeds one question too (about 15 tokens, a few hundredths of a neuron), so
 storage, not embedding, is what grows the bill.
+
+## Reflection
+
+**What was hard and how I got past it:** The test suite failed again and again. I learned to check the environment first: the step-08 test database in Docker was stopped. Then I re-ran the failing tests on their own, and they passed, which showed the failures came from machine load, not from a bug. Now I check the environment and isolate a failure before I change any code.
+
+**What I learned:** I knew a little about embeddings before. In this step I practiced them: each product description is stored as a vector, the question becomes a vector too, and pgvector returns the closest matches by cosine distance. That's why "snack shelf" found Salted Crisps: the match came from its description ("for a snack shelf or a meal deal"), not from its name. I also saw tenant isolation hold on the live deploy: company A got 15% and company B got 10%.
+
+**What I'll learn next on my own:** I'll go deeper into how embeddings and the HNSW index work.
