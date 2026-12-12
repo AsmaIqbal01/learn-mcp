@@ -1,0 +1,57 @@
+# Step 09 in CI: typecheck, every test, and the retrieval question set with the test
+# embedder. No secrets and no Cloudflare or Neon account: the tests and the eval run on a
+# throwaway Postgres with pgvector started here, the same image as npm run db:test:up.
+name: step-09
+
+on:
+  push:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09.yml"
+  pull_request:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-09-generative-ui-mcp-apps
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stockroom_test
+        # Port 54329, as in test/test-database.ts.
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
+      - run: npm ci
+      # wrangler types (in npm run typecheck) reads secret names such as BETTER_AUTH_SECRET
+      # from .dev.vars, which is git-ignored, so CI uses the committed placeholders instead.
+      - run: cp .dev.vars.example .dev.vars
+      - run: npm run typecheck
+      # The Workers tests set up the database roles (test/global-setup.ts), which the
+      # eval's connector-role reads rely on, so they run first.
+      - run: npm test
+      # Fails the build if found-in-the-top-three or correct abstentions drops below the
+      # test embedder's pass mark in evals/retrieval.json.
+      - run: npm run eval:retrieval
