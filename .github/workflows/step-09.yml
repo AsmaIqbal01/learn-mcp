@@ -45,8 +45,9 @@ jobs:
           cache: npm
           cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
       - run: npm ci
-      # wrangler types (in npm run typecheck) reads secret names such as BETTER_AUTH_SECRET
-      # from .dev.vars, which is git-ignored, so CI uses the committed placeholders instead.
+      # .dev.vars is git-ignored, so CI copies the committed placeholders before
+      # cf workers types (in npm run typecheck) and the tests run. cf takes secret names
+      # such as BETTER_AUTH_SECRET from cloudflare.config.ts; the copy is kept as a safety net.
       - run: cp .dev.vars.example .dev.vars
       - run: npm run typecheck
       # The Workers tests set up the database roles (test/global-setup.ts), which the

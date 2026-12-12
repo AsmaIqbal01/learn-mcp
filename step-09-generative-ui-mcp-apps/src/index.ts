@@ -29,7 +29,7 @@ const protectedMcp = protectMcp((request, authInfo) => handler.fetch(request, { 
 const authServerMetadata = oauthProviderAuthServerMetadata(auth);
 const openIdConfig = oauthProviderOpenIdConfigMetadata(auth);
 
-// Export an object with fetch, not the handler itself: Wrangler treats a function
+// Export an object with fetch, not the handler itself: the Workers runtime treats a function
 // default export as a WorkerEntrypoint class.
 export default {
   async fetch(request): Promise<Response> {

@@ -17,7 +17,7 @@ export interface AuthInputs {
   // when deployed. Better Auth builds every URL it hands out from this.
   baseURL: string;
   // Signs cookies and the OAuth request it passes to the sign-in page. A secret, so it
-  // comes from .dev.vars or `wrangler secret put`, never from the code.
+  // comes from .dev.vars or `cf workers secrets update`, never from the code.
   secret: string;
   // How the CIMD plugin downloads a client's metadata document (src/auth/cimd-fetch.ts).
   fetchClientMetadataResource: ClientMetadataResourceFetch;

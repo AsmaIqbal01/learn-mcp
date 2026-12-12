@@ -45,7 +45,7 @@ export type TenantContext = z.infer<typeof TenantContext>;
 // - not_registered: the company has no row in the tenants registry, so no database is
 //   known for it. Refused rather than guessed (TENANCY.md).
 // - database_missing: the registry names a Hyperdrive binding this Worker doesn't have
-//   (wrangler.jsonc is missing it). Refused, never sent to the shared database instead.
+//   (cloudflare.config.ts is missing it). Refused, never sent to the shared database instead.
 export type TenantRefusal = "not_a_member" | "not_registered" | "database_missing";
 
 // Builds the context for a verified token's user and company. Returns a refusal, not a

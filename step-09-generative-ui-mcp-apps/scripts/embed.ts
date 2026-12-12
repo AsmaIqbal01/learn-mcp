@@ -13,7 +13,7 @@
 // Which model embeds:
 // - bge-m3 on Workers AI, through its REST API, with WORKERS_AI_API_TOKEN and
 //   WORKERS_AI_ACCOUNT_ID from .env.ai (git-ignored; see .env.example). Deliberately not
-//   CLOUDFLARE_API_TOKEN: Wrangler would pick that name up and deploy with it.
+//   CLOUDFLARE_API_TOKEN: the Cloudflare CLI would pick that name up and deploy with it.
 // - the test embedder, with EMBEDDINGS=test, for trying the script with no token.
 //
 // Run it again after changing a policy or the model: each document in the set is replaced

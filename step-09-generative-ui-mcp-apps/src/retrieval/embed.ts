@@ -2,8 +2,8 @@ import { env } from "cloudflare:workers";
 import { testEmbed } from "./test-embedder.ts";
 import { BGE_M3, embedInBatches, type Embeddings, parseBgeM3 } from "./vectors.ts";
 
-// EMBEDDINGS isn't in wrangler.jsonc (the deployed Worker leaves it unset), so `wrangler
-// types` doesn't generate it; vitest.config.ts sets it to "test" for the tests.
+// EMBEDDINGS isn't in cloudflare.config.ts (the deployed Worker leaves it unset), so `cf
+// workers types` doesn't generate it; vitest.config.ts sets it to "test" for the tests.
 declare global {
   namespace Cloudflare {
     interface Env {
@@ -18,8 +18,8 @@ declare global {
 // model made it, and the search reads only passages stored with that model.
 //
 // Which embedder runs:
-// - bge-m3 on Workers AI, through the AI binding (wrangler.jsonc), in the deployed Worker
-//   and in wrangler dev (Workers AI has no local copy, so wrangler dev calls Cloudflare);
+// - bge-m3 on Workers AI, through the AI binding (cloudflare.config.ts), in the deployed Worker
+//   and in local dev (Workers AI has no local copy, so local dev calls Cloudflare);
 // - the test embedder when EMBEDDINGS is "test", which vitest.config.ts sets, so the tests
 //   need no network and no Cloudflare login.
 export async function embed(texts: string[]): Promise<Embeddings> {

@@ -23,7 +23,7 @@ export function databaseFor(ctx: Pick<TenantContext, "database">): Hyperdrive {
   // Read from env at call time, never kept: a test may swap a binding (query-check).
   const binding = (env as unknown as Record<string, unknown>)[name];
   if (!isHyperdrive(binding)) {
-    // The registry names a binding this Worker doesn't have: wrangler.jsonc is missing
+    // The registry names a binding this Worker doesn't have: cloudflare.config.ts is missing
     // it. Fail closed, never fall back to the shared database.
     throw new TenantDatabaseMissing(`This Worker has no Hyperdrive binding named ${name}.`);
   }
