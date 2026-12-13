@@ -1,8 +1,8 @@
+Project defence video: https://drive.google.com/file/d/1tEMvS1DOYzKoUc7yl0CfzodPve5KGxGy/view?usp=drive_link
+
 Live `/mcp` URL: https://learn-mcp-step-04.asma-mcp.workers.dev/mcp
 
 # Step 04 notes
-
-Project defence video: _(add the link here once it's recorded)_
 
 ## What this step added
 
