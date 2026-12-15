@@ -35,7 +35,7 @@ export default defineConfig({
 			// local copy.
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-09-auth",
-				id: "REPLACE-in-batch-3-step-09-auth-d1",
+				id: "a782fa68-99b9-4b11-9adf-bb344726fba2",
 			}),
 			// The business database, through Cloudflare Hyperdrive, which pools connections to
 			// the step-09 Neon branch. The code reads env.HYPERDRIVE.connectionString
@@ -47,7 +47,7 @@ export default defineConfig({
 			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE (the dev branch), and
 			// the tests use the local Docker Postgres (vitest.config.ts).
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "REPLACE-in-batch-3-step-09-hyperdrive",
+				id: "3d53e92499fb4e1da13503f707b9b9d3",
 			}),
 			// The enterprise tier's own Neon database (TENANCY.md), in its own Neon project, with
 			// its own Hyperdrive config, also with caching disabled and also logging in as the
@@ -55,13 +55,13 @@ export default defineConfig({
 			// binding name (src/tenant/router.ts). Its local string is
 			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.dev.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
-				id: "REPLACE-in-batch-3-step-09-hyperdrive-enterprise",
+				id: "d0f0643363534ebe9b51f1ce0fe4c72b",
 			}),
 			// A short-lived cache for per-company settings (src/settings/settings.ts). Every key
 			// starts with the company, built by tenantKey(ctx, ...) (src/tenant/names.ts), and
 			// Neon stays the source of truth. The tests use a local copy.
 			CACHE: bindings.kv({
-				id: "REPLACE-in-batch-3-step-09-cache-kv",
+				id: "dcc9d60d4aae4d6bb9ca3d6d8c1a810d",
 			}),
 			// Workers AI, for embeddings: bge-m3 turns a question or a policy rule into 1,024
 			// numbers (src/retrieval/embed.ts). There is no local copy of Workers AI, so local

@@ -1,8 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context.js";
 import { Row } from "../sales/db.js";
 import { answerQuestion, type QuestionName } from "../sales/questions.js";
+import { WIDGETS } from "../widgets/catalog.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
 
@@ -38,17 +40,22 @@ const outputSchema = z.object({
 });
 
 export function registerGetSalesSummary(server: McpServer, caller: TenantContext): void {
-  server.registerTool(
+  // registerAppTool links the tool to the sales chart (see list-orders.ts for why).
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Summarize sales",
       description:
-        "Summarize the user's company's sales for a period: total orders and revenue, plus totals grouped by month, " +
-        "product or customer. Use it for questions like \"how did sales go by month\", \"which products sold best\" " +
-        "or \"who are our biggest customers\". For individual orders, use list_orders.",
+        "Show the user's company's sales for a period as a bar chart: total orders and revenue, plus revenue grouped " +
+        "by month (a trend over time), by product or by customer (a ranking, best first). This is the tool for " +
+        "\"how are sales going\", \"revenue by month\", \"which products sell best\", \"who are our biggest " +
+        "customers\" or \"chart our sales\", rather than answer_business_question. For individual orders, use " +
+        "list_orders.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.salesChart.uri } },
     },
     async ({ groupBy, from, to, limit }) => {
       if (from && to && from > to) {

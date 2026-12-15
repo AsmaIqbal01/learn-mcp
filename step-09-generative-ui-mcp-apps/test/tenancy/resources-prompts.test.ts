@@ -1,11 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { accessToken } from "../auth.js";
+import { WIDGETS } from "../../src/widgets/catalog.js";
 import { directions, expectNoSecrets, send, setUpCompanies, type Company } from "./fixtures.js";
 
-// Resources and prompts. This server registers none yet (TENANCY.md, section 3): its
-// notes were in steps 2 to 4, and skills come in step 10. So the checks are:
-// - the lists are empty, and if a resource or prompt is ever added, the first tests fail
-//   until it is added to this suite;
+const WIDGET_URIS = Object.values(WIDGETS).map((widget) => widget.uri).sort();
+
+// Resources and prompts (TENANCY.md, section 3). The only resources are the step 9
+// widgets: the same HTML for every company, with no data in it (src/widgets/catalog.ts).
+// There are no prompts (notes were in steps 2 to 4, and skills come in step 10). So:
+// - the resource list is exactly the widgets, the other lists are empty, and if a
+//   resource or prompt is ever added, the first test fails until it is added here;
+// - each widget reads back the same for both companies, with none of the other's data;
 // - guessed URIs (notes, orders, settings, KV keys, widgets) and guessed prompt names that
 //   point at the other company are refused and leak nothing;
 // - a token for the other company can't even ask.
@@ -45,6 +50,9 @@ function guessedUris(target: Company): string[] {
     `kv://org:${org}:settings`,
     `org:${org}:settings`,
     `ui://stockroom/orders?org=${org}`,
+    // A real widget's address with the other company added: still not a resource.
+    `ui://stockroom/orders-table.html?org=${org}`,
+    `ui://stockroom/${org}/orders-table.html`,
     `file:///etc/passwd`,
   ];
 }
@@ -52,11 +60,23 @@ function guessedUris(target: Company): string[] {
 describe("cross-tenant: resources and prompts", () => {
   for (const [name, pair] of directions(() => companies)) {
     describe(name, () => {
-      it("lists no resources, resource templates or prompts (add any new one to this suite)", async () => {
+      it("lists only the widgets, and no resource templates or prompts (add any new one to this suite)", async () => {
         const { attacker } = pair();
-        expectNothingListed((await send("resources/list", {}, attacker.admin.token)).text, "resources");
+        const listed = parse((await send("resources/list", {}, attacker.admin.token)).text).result?.resources as { uri: string }[];
+        expect(listed.map((resource) => resource.uri).sort()).toEqual(WIDGET_URIS);
         expectNothingListed((await send("resources/templates/list", {}, attacker.admin.token)).text, "resourceTemplates");
         expectNothingListed((await send("prompts/list", {}, attacker.admin.token)).text, "prompts");
+      });
+
+      it("serves each widget the same to both companies, with none of the other's data in it", async () => {
+        const { attacker, target } = pair();
+        for (const uri of WIDGET_URIS) {
+          const mine = await send("resources/read", { uri }, attacker.member.token);
+          const theirs = await send("resources/read", { uri }, target.member.token);
+          const html = (text: string) => (parse(text).result?.contents as { text: string }[])[0]!.text;
+          expect(html(mine.text), uri).toBe(html(theirs.text));
+          expectNoSecrets(mine.text, target, uri, uri);
+        }
       });
 
       it("refuses every guessed resource URI that points at the other company", async () => {

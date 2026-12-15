@@ -1,0 +1,63 @@
+/* The order form. Inputs and buttons take the host's colours, as the table's do. */
+.order-form {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+}
+
+fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--color-border-secondary, rgba(128, 128, 128, 0.25));
+  border-radius: var(--border-radius-md, 6px);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  gap: 6px;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 5px 8px;
+  border-radius: var(--border-radius-md, 6px);
+  border: 1px solid var(--color-border-primary, rgba(128, 128, 128, 0.4));
+  background: var(--color-background-primary, transparent);
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: var(--color-background-secondary, transparent);
+  justify-self: start;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary {
+  background: var(--color-background-inverse, #1f2328);
+  color: var(--color-text-inverse, #ffffff);
+  border-color: transparent;
+}
+
+ul.error {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.receipt {
+  display: grid;
+  gap: 8px;
+}

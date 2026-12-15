@@ -178,6 +178,9 @@ describe("data matrix: tools, as company A", () => {
     search_sales_policy: [{ question: SECRET_POLICY_RULE }, { question: SECRET_POLICY_TITLE }],
     find_products: [{ description: SECRET_PRODUCT, limit: 5 }],
     add_policy_document: [{ document_id: "matrix-check", text: "# Matrix check\n\n1. A rule only A has." }],
+    // The order form (step 9): A's form must list only A's customers and products, even
+    // with B's secret email and product typed in as the draft (which is A's own input).
+    start_order: [{}, { customerEmail: "secret@zebra.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
   };
 
   it("has calls for every tool the server offers", async () => {

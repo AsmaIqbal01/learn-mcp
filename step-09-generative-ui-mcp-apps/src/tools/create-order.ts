@@ -59,7 +59,9 @@ export function registerCreateOrder(server: McpServer, caller: TenantContext): v
       description:
         "Create a new order for an existing customer of the user's company, with one or more products and quantities, " +
         "priced at today's catalog prices. It saves a real order immediately and gives it the next order number. " +
-        "Before calling it, confirm the customer, products and quantities with the user. If it fails, nothing was " +
+        "To place an order, usually call start_order instead, which opens a form the user checks and submits. Call " +
+        "this directly only when no form can be shown, or when the user has already confirmed the customer, products " +
+        "and quantities in the chat. If it fails, nothing was " +
         "saved; if you are unsure whether an earlier call went through, check with list_orders before calling it again, " +
         "so the order isn't created twice.",
       inputSchema,

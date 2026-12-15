@@ -1,0 +1,81 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { z } from "zod";
+import type { TenantContext } from "../tenant/context.js";
+import { orderOptions } from "../sales/order-options.js";
+import { WIDGETS } from "../widgets/catalog.js";
+import { storeFailure } from "./tool-error.js";
+
+// The most customers and products the form lists. Far below the hosts' result limit
+// (about 150,000 characters), and a company with more can still type a value.
+const OPTION_LIMIT = 200;
+
+// Opens the order form. It saves nothing: it only reads what the form offers and passes
+// on what the model already knows (a customer, some products) to fill the form in. The
+// user checks the form and presses Create order, and the widget then calls create_order.
+// That press is the user's confirmation. Strict, and no company: that comes from the token.
+const inputSchema = z.strictObject({
+  customerEmail: z
+    .string()
+    .trim()
+    .max(254)
+    .optional()
+    .describe("The customer's email, if the user named one, to fill in. Leave out if unsure."),
+  items: z
+    .array(
+      z.strictObject({
+        product: z.string().trim().min(1).max(200).describe("A product name the user mentioned."),
+        quantity: z.number().int().min(1).max(10_000).describe("How many units, from 1 to 10000."),
+      }),
+    )
+    .max(50)
+    .optional()
+    .describe("Products and quantities the user mentioned, to fill in. Leave out if none."),
+});
+
+const outputSchema = z.object({
+  customers: z.array(z.object({ name: z.string(), email: z.string(), city: z.string() })),
+  products: z.array(z.object({ name: z.string(), list_price: z.string().describe("Today's catalog price, two decimals.") })),
+  truncated: z.object({ customers: z.boolean(), products: z.boolean() }),
+  draft: z.object({
+    customerEmail: z.string().nullable(),
+    items: z.array(z.object({ product: z.string(), quantity: z.number().int() })),
+  }),
+});
+
+export function registerStartOrder(server: McpServer, caller: TenantContext): void {
+  registerAppTool(
+    server,
+    "start_order",
+    {
+      title: "Start an order",
+      description:
+        "Open an order form in the chat for the user's company, where the user picks the customer and products, " +
+        "checks the estimated total and presses Create order. It saves nothing itself. This is the usual way to " +
+        "place an order: use it whenever the user wants to place, start, draft or enter an order, even if details " +
+        "are missing. Fill in customerEmail and items with whatever the user already said, and leave the rest for " +
+        "the form. The form calls create_order when the user presses Create order, so don't call create_order " +
+        "yourself afterwards.",
+      inputSchema,
+      outputSchema,
+      // Only reads: calling it twice opens two forms and changes nothing.
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.orderForm.uri } },
+    },
+    async ({ customerEmail, items }) => {
+      let options;
+      try {
+        options = await orderOptions(caller, OPTION_LIMIT);
+      } catch (error) {
+        return storeFailure("start_order", error, "The order form could not be opened just now. Try again in a moment.");
+      }
+      const draft = { customerEmail: customerEmail?.toLowerCase() || null, items: items ?? [] };
+      // What a client without widgets shows instead of the form.
+      const text =
+        `Order form opened: ${options.customers.length} customer(s) and ${options.products.length} product(s) to choose from. ` +
+        "Nothing has been saved. If no form appears, confirm the customer's email, the products and the quantities " +
+        "with the user, then call create_order.";
+      return { content: [{ type: "text", text }], structuredContent: { ...options, draft } };
+    },
+  );
+}

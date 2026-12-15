@@ -1,0 +1,61 @@
+/* The orders table. Colours come from the host's variables (see ../shared/base.css), so
+   it matches Claude and ChatGPT in light and dark mode. */
+.orders {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border-secondary, rgba(128, 128, 128, 0.25));
+}
+
+th {
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text-secondary, inherit);
+}
+
+.number {
+  text-align: right;
+}
+
+.order-no {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  font: inherit;
+  padding: 4px 12px;
+  border-radius: var(--border-radius-md, 6px);
+  border: 1px solid var(--color-border-primary, rgba(128, 128, 128, 0.4));
+  background: var(--color-background-secondary, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

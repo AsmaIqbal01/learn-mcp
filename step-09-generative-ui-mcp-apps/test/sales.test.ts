@@ -43,6 +43,8 @@ describe("the tool list", () => {
       find_products: [true, false],
       // Replaces a document of the same name, so destructive, like update_company_settings.
       add_policy_document: [false, true],
+      // The order form (step 9): it only reads; the form's own create_order call writes.
+      start_order: [true, false],
     };
     expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(expected).sort());
     for (const tool of tools) {

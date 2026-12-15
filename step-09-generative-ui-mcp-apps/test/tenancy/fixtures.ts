@@ -263,6 +263,13 @@ export async function attackCalls(target: Company, targetOrderCursors: string[])
       { customerEmail: s.email, items: [{ product: "Dish Soap 1L", quantity: 1 }] },
       { customerEmail: "stock@bluebellpharmacy.example", items: [{ product: s.product, quantity: 1 }] },
     ],
+    // The order form (step 9): its customer and product lists must be the attacker's own,
+    // even with the target's secret email and product typed in as the draft. The draft is
+    // echoed back (that is the attacker's own input), but the lists may not contain them.
+    start_order: [
+      {},
+      { customerEmail: s.email, items: [{ product: s.product, quantity: 1 }] },
+    ],
     list_company_members: [{}],
     list_my_companies: [{}],
     get_company_settings: [{}],

@@ -1,0 +1,3 @@
+# Built from widgets/ by npm run build:widgets (scripts/build-widgets.ts) before every
+# dev, test, typecheck and deploy run, so it is never committed or out of date.
+src/widgets/html.generated.ts

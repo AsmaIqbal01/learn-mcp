@@ -1,0 +1,61 @@
+/* The sales chart. Bars use the host's info colour where it sends one. */
+.chart {
+  margin: 0;
+}
+
+figcaption {
+  margin-bottom: 8px;
+}
+
+.svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bar,
+.fill {
+  fill: var(--color-text-info, #2f81f7);
+  background: var(--color-text-info, #2f81f7);
+}
+
+.axis {
+  font-size: 11px;
+  fill: var(--color-text-secondary, currentColor);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(90px, 30%) 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.track {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--color-background-secondary, rgba(128, 128, 128, 0.15));
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context.js";
 import { decodeCursor, listOrders } from "../sales/orders.js";
+import { WIDGETS } from "../widgets/catalog.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
 
@@ -55,18 +57,25 @@ const outputSchema = z.object({
 });
 
 export function registerListOrders(server: McpServer, caller: TenantContext): void {
-  server.registerTool(
+  // registerAppTool is registerTool plus the widget link: _meta.ui.resourceUri (and the
+  // older "ui/resourceUri" key some hosts still read). A host with widgets shows the
+  // orders table; any other host shows the text summary below, so nothing breaks.
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
       description:
-        "List the user's company's individual orders, newest first, one page at a time, with each order's number, " +
-        "date, customer, city, items and total. Filter by period, customer and product. For the next page, call " +
-        "again with the same filters and the cursor from nextCursor. Use it to find or show specific orders; for " +
-        "totals by month, product or customer, use get_sales_summary instead of paging through everything.",
+        "Show the user's company's individual orders as an interactive table, newest first, with each order's " +
+        "number, date, customer, city, items and total; the user can page through it in the table. Use it when the " +
+        "user wants to see, find or check specific orders, such as \"show me last week's orders\" or \"orders from " +
+        "Bluebell\". Filter by period, customer and product. To page yourself, call again with the same filters and " +
+        "the cursor from nextCursor. For totals, trends or rankings (by month, product or customer), use " +
+        "get_sales_summary instead of paging through everything.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.ordersTable.uri } },
     },
     async ({ from, to, customer, product, limit, cursor }) => {
       if (from && to && from > to) {

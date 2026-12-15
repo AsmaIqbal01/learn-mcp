@@ -15,6 +15,8 @@ import { registerUpdateCompanySettings } from "./tools/update-company-settings.j
 import { registerAddPolicyDocument } from "./tools/add-policy-document.js";
 import { registerFindProducts } from "./tools/find-products.js";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy.js";
+import { registerStartOrder } from "./tools/start-order.js";
+import { registerWidgetResources } from "./widgets/resources.js";
 
 // The factory the handler calls on every request. It builds a brand-new McpServer for
 // one caller, registers the tools and returns it. The server answers that one request and
@@ -43,6 +45,9 @@ export function createServer(caller: TenantContext): McpServer {
 
   // The first tool that writes (step 6): one order and its items, in one transaction.
   registerCreateOrder(server, caller);
+  // The order form (step 9): opens a widget that calls create_order when the user presses
+  // Create order. It reads only; the user's press is the confirmation.
+  registerStartOrder(server, caller);
 
   // The caller's companies (step 7). Lists them and says how to switch (reconnect); no
   // tool changes the company a token speaks for.
@@ -65,6 +70,10 @@ export function createServer(caller: TenantContext): McpServer {
   // Admins add or replace a policy document; its rules are split, embedded and stored in
   // one transaction.
   registerAddPolicyDocument(server, caller);
+
+  // Widgets (step 9): React apps served as ui:// resources, which Claude and ChatGPT show
+  // inside the chat. The same files for every company; their data comes from tool calls.
+  registerWidgetResources(server);
 
   return server;
 }

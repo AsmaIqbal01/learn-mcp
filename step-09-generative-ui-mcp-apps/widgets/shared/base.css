@@ -1,0 +1,32 @@
+/* Shared look for every Stockroom widget. The host (Claude, ChatGPT) sends its own colours
+   and fonts as CSS variables (--color-*, --font-*), which useHostStyles writes onto :root;
+   the values after each comma are fallbacks for hosts that send none. The background stays
+   transparent, so the widget sits inside the host's own card in light and dark mode. */
+:root {
+  color-scheme: light dark;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: var(--font-text-sm-size, 14px);
+  color: var(--color-text-primary, #1f2328);
+  background: transparent;
+}
+
+:root[data-theme="dark"] {
+  color: var(--color-text-primary, #e6edf3);
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+}
+
+.muted {
+  color: var(--color-text-secondary, #59636e);
+}
+
+:root[data-theme="dark"] .muted {
+  color: var(--color-text-secondary, #9198a1);
+}
+
+.error {
+  color: var(--color-text-danger, #d1242f);
+}
