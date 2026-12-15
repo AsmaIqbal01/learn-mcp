@@ -1,4 +1,7 @@
-TODO after step 09: add Hyperdrive caching-fix note to step-08 NOTES.md (fixed 2026-12-14).
+**Live server:** https://learn-mcp-step-09.asma-mcp.workers.dev/mcp
+
+**Deployed version:** `95de0dd5` (first deploy of `learn-mcp-step-09`). `curl` on `/mcp` without
+signing in returns `401`, with this server's own URL in the `WWW-Authenticate` header.
 
 ## Widget choice test prompts (round 6)
 
@@ -25,16 +28,17 @@ prompt 8, the model must open the form with `start_order` and **not** call
 
 ## Cross-client test checklist (round 7)
 
-**Live server:** https://learn-mcp-step-09.asma-mcp.workers.dev/mcp
-
 Run each check in Claude web, Claude Desktop and ChatGPT, and tick the box for each client.
 
 **Connect**
 
-- Claude web: Settings → Connectors → Add custom connector → the URL above, then sign in.
+- Claude web: Customize → Connectors → + Add → Add custom connector → the live URL at the
+  top of this file → Continue → Add, then Connect and sign in. The Free plan allows one
+  custom connector, so remove the previous step's first.
 - Claude Desktop: the connector added on the web appears here too.
-- ChatGPT: Plugins (formerly developer mode) → add a custom MCP server with the same URL,
-  then sign in.
+- ChatGPT (web): Plugins (formerly developer mode) → + → Add custom MCP server → the same
+  URL, with OAuth → Create as a plugin. Install it, sign in, then pick it with `@` in a chat.
+  After a redeploy, refresh the app from its details page.
 - Claude Desktop caches widgets: after any redeploy, fully quit it (File → Exit, or
   Alt+F4) before testing again.
 
@@ -61,8 +65,9 @@ Run each check in Claude web, Claude Desktop and ChatGPT, and tick the box for e
 | **Tenant isolation** | | | |
 | Signed in as company B (dedicated tier): the form lists only B's customers and products, and the table and chart show only B's orders | [ ] | [ ] | [ ] |
 
-Screenshots go in this folder: `claude.png` and `chatgpt.png` (the server connected), plus
-any of the widgets you want to keep.
+Screenshots go in this folder: `claude.png` and `chatgpt.png`, each showing a React widget
+(table, chart or form) rendering in the chat, plus any others you want to keep. Crop out
+emails and other chats.
 
 ### Findings
 
