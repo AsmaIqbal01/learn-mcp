@@ -56,6 +56,17 @@ by seeding each company into its own database, then embedding again:
 Each company now has 13 products, all 13 embedded with bge-m3 (Salted Crisps included),
 124 orders and 15 policy passages, in its own database only.
 
+**Hyperdrive query caching was on.** `TENANCY.md` and `wrangler.jsonc` say query caching is
+off for both step-08 Hyperdrive configs (`learn-mcp-step-08-db` and
+`learn-mcp-step-08-enterprise`), but on Cloudflare it was on for both. I turned it off on
+2026-12-14 with `cf hyperdrive edit`, which sends a PATCH. It changed only the caching
+setting, and the Worker needed no redeploy. Afterwards `cf hyperdrive list` showed
+`"disabled": true` for both.
+
+The risk: Hyperdrive's cache doesn't see which company a transaction set, so for about 60
+seconds a cached `SELECT` could have returned another tenant's result. The tests missed it
+because they don't go through Hyperdrive: they connect straight to the local Docker Postgres.
+
 ## Test run (2026-12-13)
 
 | Suite | Files | Tests |
