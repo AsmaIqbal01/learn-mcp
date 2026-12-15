@@ -180,7 +180,12 @@ describe("data matrix: tools, as company A", () => {
     add_policy_document: [{ document_id: "matrix-check", text: "# Matrix check\n\n1. A rule only A has." }],
     // The order form (step 9): A's form must list only A's customers and products, even
     // with B's secret email and product typed in as the draft (which is A's own input).
-    start_order: [{}, { customerEmail: "secret@zebra.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
+    // Nor may the name lookup find B's customer and give away its email.
+    start_order: [
+      {},
+      { customerEmail: "secret@zebra.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] },
+      { customerName: SECRET_CUSTOMER },
+    ],
   };
 
   it("has calls for every tool the server offers", async () => {

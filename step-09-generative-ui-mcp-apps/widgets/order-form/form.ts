@@ -8,7 +8,7 @@ export interface OrderOptions {
   customers: { name: string; email: string; city: string }[];
   products: { name: string; list_price: string }[];
   truncated: { customers: boolean; products: boolean };
-  draft: { customerEmail: string | null; items: { product: string; quantity: number }[] };
+  draft: { customerEmail: string | null; customerName: string | null; items: { product: string; quantity: number }[] };
 }
 
 // One line of the form. Quantity is kept as typed, so a half-typed number isn't lost.
@@ -19,6 +19,8 @@ export interface Line {
 
 export interface FormValues {
   customerEmail: string;
+  // The name the user gave that fits no single customer. Shown as a hint, never sent.
+  unmatchedName?: string | null;
   // YYYY-MM-DD, or empty for today.
   orderDate: string;
   lines: Line[];
@@ -35,9 +37,22 @@ export function initialValues(options: OrderOptions): FormValues {
   const lines = options.draft.items.map((item) => ({ product: item.product, quantity: String(item.quantity) }));
   return {
     customerEmail: options.draft.customerEmail ?? "",
+    unmatchedName: options.draft.customerName,
     orderDate: "",
     lines: lines.length > 0 ? lines : [{ product: "", quantity: "1" }],
   };
+}
+
+// The line under the customer's email: who the email belongs to, so a wrong pick is easy to
+// see, or, while it is empty, the name the server couldn't match to exactly one customer.
+export function customerHint(values: FormValues, options: OrderOptions): string | null {
+  const email = values.customerEmail.trim().toLowerCase();
+  if (!email) {
+    const name = values.unmatchedName;
+    return name ? `"${name}" doesn't match exactly one customer. Choose a customer.` : null;
+  }
+  const customer = options.customers.find((c) => c.email.toLowerCase() === email);
+  return customer ? `${customer.name}, ${customer.city}` : null;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

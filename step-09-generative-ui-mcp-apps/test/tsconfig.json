@@ -3,6 +3,8 @@
   // never leak into the Worker's own code.
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    // For the tests that draw a widget's component (test/node/sales-chart-labels.test.ts).
+    "jsx": "react-jsx",
     "types": ["node", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["./**/*.ts", "../.cloudflare/types/**/*.d.ts"]

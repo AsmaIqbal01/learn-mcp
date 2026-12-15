@@ -12,7 +12,7 @@ interface Options {
   customers: { name: string; email: string; city: string }[];
   products: { name: string; list_price: string }[];
   truncated: { customers: boolean; products: boolean };
-  draft: { customerEmail: string | null; items: { product: string; quantity: number }[] };
+  draft: { customerEmail: string | null; customerName: string | null; items: { product: string; quantity: number }[] };
 }
 
 let user: TestUser; // the company that opens the form
@@ -60,11 +60,65 @@ describe("start_order", () => {
       customerEmail: "Orders@Example.COM",
       items: [{ product: "Dish Soap 1L", quantity: 3 }],
     });
-    expect(options.draft).toEqual({ customerEmail: "orders@example.com", items: [{ product: "Dish Soap 1L", quantity: 3 }] });
+    expect(options.draft).toEqual({ customerEmail: "orders@example.com", customerName: null, items: [{ product: "Dish Soap 1L", quantity: 3 }] });
   });
 
   it("starts an empty draft when the model knows nothing yet", async () => {
-    expect((await startOrder({})).draft).toEqual({ customerEmail: null, items: [] });
+    expect((await startOrder({})).draft).toEqual({ customerEmail: null, customerName: null, items: [] });
+  });
+
+  it("fills in the customer's email from a name, whole or in part, in any case", async () => {
+    for (const customerName of ["Bluebell Pharmacy", "bluebell PHARMACY", " Bluebell "]) {
+      const { draft } = await startOrder({ customerName });
+      expect(draft, customerName).toEqual({ customerEmail: "stock@bluebellpharmacy.example", customerName: null, items: [] });
+    }
+  });
+
+  it("prefers a whole name over a longer one that contains it", async () => {
+    await asOwnerOf(user.orgId, (db) =>
+      db.query(
+        `insert into customers (org_id, name, email, city) values
+           ($1, 'Maple', 'maple@example.test', 'Leeds'), ($1, 'Maple and Sons', 'sons@example.test', 'Leeds')`,
+        [user.orgId],
+      ),
+    );
+    try {
+      expect((await startOrder({ customerName: "maple" })).draft.customerEmail).toBe("maple@example.test");
+    } finally {
+      await asOwnerOf(user.orgId, (db) =>
+        db.query("delete from customers where org_id = $1 and email in ('maple@example.test', 'sons@example.test')", [user.orgId]),
+      );
+    }
+  });
+
+  it("leaves the customer blank, and says so, when a name fits several customers or none", async () => {
+    // "Supplies" fits Harbour Cafe Supplies and Northgate Office Supplies; "%" is no wildcard.
+    for (const customerName of ["Supplies", "Nobody Ltd", "%"]) {
+      const result = await callTool("start_order", { customerName });
+      expect((result.structuredContent as unknown as Options).draft).toEqual({ customerEmail: null, customerName, items: [] });
+      expect(result.content[0]!.text).toContain("doesn't match exactly one customer");
+    }
+  });
+
+  it("uses an email the user gave instead of looking up the name", async () => {
+    const { draft } = await startOrder({ customerEmail: "orders@riversidedeli.example", customerName: "Bluebell Pharmacy" });
+    expect(draft).toEqual({ customerEmail: "orders@riversidedeli.example", customerName: null, items: [] });
+  });
+
+  it("never matches another company's customer: the answer is the same as for a made-up name", async () => {
+    const madeUp = "Nobody Whatsoever Ltd";
+    const secret = JSON.stringify(await callTool("start_order", { customerName: SECRET_CUSTOMER }));
+    expect(secret).not.toContain("secret@zebra.example");
+    const unknown = JSON.stringify(await callTool("start_order", { customerName: madeUp }));
+    expect(secret.replaceAll(SECRET_CUSTOMER, madeUp)).toBe(unknown);
+
+    // Its own company does get the match, so the check above can't pass by never matching.
+    useToken(other.token);
+    try {
+      expect((await startOrder({ customerName: SECRET_CUSTOMER })).draft.customerEmail).toBe("secret@zebra.example");
+    } finally {
+      useToken(user.token);
+    }
   });
 
   it("saves nothing, and says so for clients that show no form", async () => {

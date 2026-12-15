@@ -54,6 +54,15 @@ export function layoutFor(groupBy: GroupBy): "columns" | "rows" {
   return groupBy === "month" ? "columns" : "rows";
 }
 
+// How the amounts above the month bars are drawn. "level" reads normally, but needs a slot
+// as wide as the amount; with many months or large amounts they would run into each other,
+// so they turn "upright" (along the bar) instead. Never dropped or rounded. The slot width
+// is in the SVG's own units, where a character of the 11px label is at most 7 wide.
+export function amountLabels(bars: Bar[], slot: number): "level" | "upright" {
+  const longest = Math.max(0, ...bars.map((bar) => bar.revenue.length));
+  return longest * 7 <= slot ? "level" : "upright";
+}
+
 export function titleFor(summary: SalesSummary): string {
   const by = { month: "Revenue by month", product: "Revenue by product", customer: "Revenue by customer" }[summary.groupBy];
   const { from, to } = summary.period;

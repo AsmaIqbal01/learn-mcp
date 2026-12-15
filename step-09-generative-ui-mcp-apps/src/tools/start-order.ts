@@ -20,7 +20,17 @@ const inputSchema = z.strictObject({
     .trim()
     .max(254)
     .optional()
-    .describe("The customer's email, if the user named one, to fill in. Leave out if unsure."),
+    .describe("The customer's email, only if the user gave it. Never guess one: pass customerName instead."),
+  customerName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      "The customer's name as the user said it, such as Bluebell Pharmacy. The server looks it up among the " +
+        "company's own customers and fills in the email when exactly one fits. Not needed with customerEmail.",
+    ),
   items: z
     .array(
       z.strictObject({
@@ -39,6 +49,7 @@ const outputSchema = z.object({
   truncated: z.object({ customers: z.boolean(), products: z.boolean() }),
   draft: z.object({
     customerEmail: z.string().nullable(),
+    customerName: z.string().nullable().describe("The name the user gave, if it didn't fit exactly one customer."),
     items: z.array(z.object({ product: z.string(), quantity: z.number().int() })),
   }),
 });
@@ -53,8 +64,8 @@ export function registerStartOrder(server: McpServer, caller: TenantContext): vo
         "Open an order form in the chat for the user's company, where the user picks the customer and products, " +
         "checks the estimated total and presses Create order. It saves nothing itself. This is the usual way to " +
         "place an order: use it whenever the user wants to place, start, draft or enter an order, even if details " +
-        "are missing. Fill in customerEmail and items with whatever the user already said, and leave the rest for " +
-        "the form. The form calls create_order when the user presses Create order, so don't call create_order " +
+        "are missing. Fill in customerName (or customerEmail) and items with whatever the user already said, and " +
+        "leave the rest for the form. The form calls create_order when the user presses Create order, so don't call create_order " +
         "yourself afterwards.",
       inputSchema,
       outputSchema,
@@ -62,17 +73,30 @@ export function registerStartOrder(server: McpServer, caller: TenantContext): vo
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGETS.orderForm.uri } },
     },
-    async ({ customerEmail, items }) => {
-      let options;
+    async ({ customerEmail, customerName, items }) => {
+      // An email the user gave is exact, so it wins and the name isn't looked up.
+      const email = customerEmail?.toLowerCase() || null;
+      const name = email ? undefined : customerName;
+      let found;
       try {
-        options = await orderOptions(caller, OPTION_LIMIT);
+        found = await orderOptions(caller, OPTION_LIMIT, name);
       } catch (error) {
         return storeFailure("start_order", error, "The order form could not be opened just now. Try again in a moment.");
       }
-      const draft = { customerEmail: customerEmail?.toLowerCase() || null, items: items ?? [] };
+      const { options, matched } = found;
+      const unmatched = name && !matched ? name : null;
+      const draft = { customerEmail: email ?? matched?.email ?? null, customerName: unmatched, items: items ?? [] };
+      // The same words whether the name fits nobody, several customers or only another
+      // company's customer (which this query can't see), so they give nothing away.
+      const customerNote = matched
+        ? `Customer filled in: ${matched.name} (${matched.email}). `
+        : unmatched
+          ? `"${unmatched}" doesn't match exactly one customer, so the customer is blank: the user must choose. `
+          : "";
       // What a client without widgets shows instead of the form.
       const text =
         `Order form opened: ${options.customers.length} customer(s) and ${options.products.length} product(s) to choose from. ` +
+        customerNote +
         "Nothing has been saved. If no form appears, confirm the customer's email, the products and the quantities " +
         "with the user, then call create_order.";
       return { content: [{ type: "text", text }], structuredContent: { ...options, draft } };

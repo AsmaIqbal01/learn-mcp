@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText, useStockroomApp } from "../shared/useStockroomApp.ts";
-import { estimatedTotal, initialValues, problems, toArguments, type FormValues, type OrderOptions } from "./form.ts";
+import { customerHint, estimatedTotal, initialValues, problems, toArguments, type FormValues, type OrderOptions } from "./form.ts";
 import "./order-form.css";
 
 // create_order's structuredContent (src/tools/create-order.ts, outputSchema).
@@ -43,7 +43,7 @@ export function OrderForm() {
           <strong>Order {created.order_no} created</strong> for {created.customer} on {created.order_date}. Total{" "}
           {created.total}.
         </p>
-        <button type="button" onClick={() => { setValues(initialValues({ ...options, draft: { customerEmail: null, items: [] } })); setCreated(null); }}>
+        <button type="button" onClick={() => { setValues(initialValues({ ...options, draft: { customerEmail: null, customerName: null, items: [] } })); setCreated(null); }}>
           Start another order
         </button>
       </div>
@@ -52,6 +52,7 @@ export function OrderForm() {
 
   const found = problems(form, today());
   const total = estimatedTotal(form, options);
+  const hint = customerHint(form, options);
 
   function update(change: Partial<FormValues>) {
     setValues({ ...form, ...change });
@@ -113,6 +114,7 @@ export function OrderForm() {
             <option key={c.email} value={c.email}>{`${c.name}, ${c.city}`}</option>
           ))}
         </datalist>
+        {hint && <span className="muted" role="status">{hint}</span>}
       </label>
 
       <label>

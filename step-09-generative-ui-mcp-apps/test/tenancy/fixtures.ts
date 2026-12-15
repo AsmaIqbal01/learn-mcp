@@ -269,6 +269,8 @@ export async function attackCalls(target: Company, targetOrderCursors: string[])
     start_order: [
       {},
       { customerEmail: s.email, items: [{ product: s.product, quantity: 1 }] },
+      // Its customer by name: the server looks names up, and must not find this one.
+      { customerName: s.customer },
     ],
     list_company_members: [{}],
     list_my_companies: [{}],

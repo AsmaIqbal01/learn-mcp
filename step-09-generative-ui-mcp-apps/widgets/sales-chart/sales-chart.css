@@ -24,6 +24,12 @@ figcaption {
   fill: var(--color-text-secondary, currentColor);
 }
 
+/* The exact amount above each month's bar. Its size is set in Columns.tsx, to fit. */
+.amount-label {
+  fill: var(--color-text-primary, currentColor);
+  font-variant-numeric: tabular-nums;
+}
+
 .rows {
   list-style: none;
   margin: 0;
