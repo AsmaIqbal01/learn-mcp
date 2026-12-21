@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    // esnext for import attributes (cloudflare.config.ts imports the Worker with
+    // { type: "cf-worker" }). Type-checking only: the build and Node run the code.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // The Worker's types (Env and the runtime) come from .cloudflare/types, which
+    // `cf workers types` generates from cloudflare.config.ts (see include below).
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // The Node scripts import each other with .ts, because Node runs them as they are.
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts", "cloudflare.config.ts", ".cloudflare/types/**/*.d.ts"]
+}
