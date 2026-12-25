@@ -38,6 +38,8 @@ describe("the tool list", () => {
       list_orders: [true, false],
       remove_member: [false, true],
       update_company_settings: [false, true],
+      // Overwrites the company's playbook (step 10), like update_company_settings.
+      update_company_playbook: [false, true],
       // Search by meaning (step 8): both only read.
       search_sales_policy: [true, false],
       find_products: [true, false],

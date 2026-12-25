@@ -12,11 +12,13 @@ import { registerListMyCompanies } from "./tools/list-my-companies.js";
 import { registerListOrders } from "./tools/list-orders.js";
 import { registerRemoveMember } from "./tools/remove-member.js";
 import { registerUpdateCompanySettings } from "./tools/update-company-settings.js";
+import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook.js";
 import { registerAddPolicyDocument } from "./tools/add-policy-document.js";
 import { registerFindProducts } from "./tools/find-products.js";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy.js";
 import { registerStartOrder } from "./tools/start-order.js";
 import { registerWidgetResources } from "./widgets/resources.js";
+import { attachSkills } from "./skills/source.js";
 
 // The factory the handler calls on every request. It builds a brand-new McpServer for
 // one caller, registers the tools and returns it. The server answers that one request and
@@ -29,7 +31,7 @@ import { registerWidgetResources } from "./widgets/resources.js";
 export function createServer(caller: TenantContext): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-10",
-    version: "0.5.0",
+    version: "0.6.0",
   });
 
   // Read-only sales tools (step 5). None accepts SQL or a company: each runs fixed,
@@ -56,6 +58,9 @@ export function createServer(caller: TenantContext): McpServer {
   // Company settings (step 7): any member reads them, only an admin changes them.
   registerGetCompanySettings(server, caller);
   registerUpdateCompanySettings(server, caller);
+  // The company playbook (step 10): only an admin changes it, and it reaches the company's
+  // users as the company-playbook skill.
+  registerUpdateCompanyPlaybook(server, caller);
 
   // Company administration: list (step 4), invite and remove (step 7), admins only.
   registerListCompanyMembers(server, caller);
@@ -74,6 +79,10 @@ export function createServer(caller: TenantContext): McpServer {
   // Widgets (step 9): React apps served as ui:// resources, which Claude and ChatGPT show
   // inside the chat. The same files for every company; their data comes from tool calls.
   registerWidgetResources(server);
+
+  // Skills (step 10): know-how served beside the tools through the Skills over MCP
+  // extension, listed and served per caller (src/skills/source.ts).
+  attachSkills(server, caller);
 
   return server;
 }

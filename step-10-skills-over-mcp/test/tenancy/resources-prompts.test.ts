@@ -1,15 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { accessToken } from "../auth.js";
 import { WIDGETS } from "../../src/widgets/catalog.js";
+import { SKILL_BASE_URI } from "../../src/skills/source.js";
 import { directions, expectNoSecrets, send, setUpCompanies, type Company } from "./fixtures.js";
 
 const WIDGET_URIS = Object.values(WIDGETS).map((widget) => widget.uri).sort();
 
 // Resources and prompts (TENANCY.md, section 3). The only resources are the step 9
 // widgets: the same HTML for every company, with no data in it (src/widgets/catalog.ts).
-// There are no prompts (notes were in steps 2 to 4, and skills come in step 10). So:
-// - the resource list is exactly the widgets, the other lists are empty, and if a
-//   resource or prompt is ever added, the first test fails until it is added here;
+// There are no prompts (notes were in steps 2 to 4). Skills (step 10) add one resource
+// template, skill://stockroom/{+path}, whose files are listed through skills/list, not
+// resources/list; test/tenancy/skills.test.ts attacks them. So:
+// - the resource list is exactly the widgets, the only template is the skills one, there
+//   are no prompts, and if a resource, template or prompt is ever added, the first test
+//   fails until it is added here;
 // - each widget reads back the same for both companies, with none of the other's data;
 // - guessed URIs (notes, orders, settings, KV keys, widgets) and guessed prompt names that
 //   point at the other company are refused and leak nothing;
@@ -60,11 +64,13 @@ function guessedUris(target: Company): string[] {
 describe("cross-tenant: resources and prompts", () => {
   for (const [name, pair] of directions(() => companies)) {
     describe(name, () => {
-      it("lists only the widgets, and no resource templates or prompts (add any new one to this suite)", async () => {
+      it("lists only the widgets, only the skills template, and no prompts (add any new one to this suite)", async () => {
         const { attacker } = pair();
         const listed = parse((await send("resources/list", {}, attacker.admin.token)).text).result?.resources as { uri: string }[];
         expect(listed.map((resource) => resource.uri).sort()).toEqual(WIDGET_URIS);
-        expectNothingListed((await send("resources/templates/list", {}, attacker.admin.token)).text, "resourceTemplates");
+        const templates = parse((await send("resources/templates/list", {}, attacker.admin.token)).text).result
+          ?.resourceTemplates as { uriTemplate: string }[];
+        expect(templates.map((template) => template.uriTemplate)).toEqual([`${SKILL_BASE_URI}{+path}`]);
         expectNothingListed((await send("prompts/list", {}, attacker.admin.token)).text, "prompts");
       });
 

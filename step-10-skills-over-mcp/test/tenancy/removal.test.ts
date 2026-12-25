@@ -92,6 +92,7 @@ describe("cross-tenant: access after removal", () => {
         for (const [tool, args] of [
           ["list_company_members", {}],
           ["update_company_settings", { currency: "EUR" }],
+          ["update_company_playbook", { salesTargets: ["Written after removal"] }],
           ["invite_member", { email: `nobody-${crypto.randomUUID()}@example.test` }],
           ["remove_member", { email: await emailOf(company.member) }],
         ] as const) {

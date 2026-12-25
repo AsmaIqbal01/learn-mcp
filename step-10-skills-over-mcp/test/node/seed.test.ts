@@ -58,6 +58,7 @@ describe("the seed script", () => {
       orders: 124,
       orderItems: 260,
       settings: 1, // the demo company's settings (migration 0010)
+      playbook: 1, // and its starter playbook (migration 0014)
     });
     expect(await seedCompany(dbUrl, "org_seed_a")).toEqual({
       spreadsheetRows: 0,
@@ -67,6 +68,7 @@ describe("the seed script", () => {
       orders: 0,
       orderItems: 0,
       settings: 0,
+      playbook: 0,
     });
 
     const demo = await snapshot("demo");

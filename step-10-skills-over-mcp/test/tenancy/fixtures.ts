@@ -49,6 +49,9 @@ export interface Secret {
   description: string;
   policyTitle: string;
   policyRule: string;
+  // A sales target in the company's playbook (migration 0014), so the company-playbook
+  // skill is attacked like everything else.
+  playbookTarget: string;
 }
 
 function secretFor(word: string, orderNo: string, currency: string, threshold: string): Secret {
@@ -63,6 +66,7 @@ function secretFor(word: string, orderNo: string, currency: string, threshold: s
     description: `${word} secret truffles hand-rolled for one buyer only.`,
     policyTitle: `${word} Secret Rebates`,
     policyRule: `1. ${word} buyers get a secret 42% rebate on every order.`,
+    playbookTarget: `${word} secret target: 77 pallets a month`,
   };
 }
 
@@ -146,6 +150,12 @@ async function plantSecret(orgId: string, secret: Secret, ownerUrl: string): Pro
         [orgId, secret.product, secret.description, embedded(secret.description), TEST_EMBEDDER],
       );
       await writeSecretPolicy(db, orgId, secret);
+      // The secret playbook replaces the starter one the seed copied in.
+      await db.query(
+        `update company_playbooks set sales_targets = array[$2], product_terms = $3, sign_off_steps = array[$4]
+         where org_id = $1`,
+        [orgId, secret.playbookTarget, `${secret.customer} pays in 7 days`, `${secret.city} manager signs off`],
+      );
     },
     ownerUrl,
   );
@@ -223,6 +233,9 @@ export async function snapshot(company: Company): Promise<unknown> {
           orgId,
         ])
       ).rows,
+      playbook: (
+        await db.query("select sales_targets, product_terms, sign_off_steps from company_playbooks where org_id = $1", [orgId])
+      ).rows,
     };
   });
   const { results: members } = await env.AUTH_DB.prepare(
@@ -276,6 +289,9 @@ export async function attackCalls(target: Company, targetOrderCursors: string[])
     list_my_companies: [{}],
     get_company_settings: [{}],
     update_company_settings: [{ salesThreshold: 4321.5 }],
+    // The playbook (step 10): the company always comes from the token, so this can only
+    // ever change the attacker's own playbook, whatever text it sends.
+    update_company_playbook: [{ salesTargets: [`Overwrite ${target.admin.orgId}`], signOffSteps: ["Replaced by another company"] }],
     invite_member: [{ email: await emailOf(target.admin) }],
     remove_member: [{ email: await emailOf(target.admin) }, { email: await emailOf(target.member) }],
     // Search by meaning (step 8): the target's secret rule, title and product description,

@@ -28,6 +28,8 @@ export interface SeedResult {
   orders: number;
   orderItems: number;
   settings: number;
+  // The demo company's starter playbook (migration 0014).
+  playbook: number;
 }
 
 export async function seedCompany(connectionString: string, orgId: string): Promise<SeedResult> {
@@ -75,7 +77,8 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
             join orders o   on o.org_id = i.org_id and o.order_id = i.order_id
             join products p on p.org_id = i.org_id and p.product_id = i.product_id
             where i.org_id = $1::text) as order_items,
-         (select to_jsonb(s) from company_settings s where s.org_id = $1::text) as settings`,
+         (select to_jsonb(s) from company_settings s where s.org_id = $1::text) as settings,
+         (select to_jsonb(pb) from company_playbooks pb where pb.org_id = $1::text) as playbook`,
       [DEMO, orgId],
     );
     const json = (key: string) => JSON.stringify(demo?.[key] ?? []);
@@ -148,6 +151,17 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
       [orgId, JSON.stringify(demo?.settings ?? null)],
     );
 
+    // The demo company's starter playbook (migration 0014), unless the company already has
+    // its own: an admin's edits are never overwritten by a second seed.
+    const playbook = await client.query(
+      `insert into company_playbooks (org_id, sales_targets, product_terms, sign_off_steps, updated_by)
+       select $1::text, x.sales_targets, x.product_terms, x.sign_off_steps, 'seed'
+       from jsonb_populate_record(null::company_playbooks, $2::jsonb) as x
+       where jsonb_typeof($2::jsonb) = 'object'
+       on conflict (org_id) do nothing`,
+      [orgId, JSON.stringify(demo?.playbook ?? null)],
+    );
+
     await client.query("commit");
     return {
       spreadsheetRows: spreadsheetRows.rowCount ?? 0,
@@ -157,6 +171,7 @@ export async function seedCompany(connectionString: string, orgId: string): Prom
       orders: orders.rowCount ?? 0,
       orderItems: orderItems.rowCount ?? 0,
       settings: settings.rowCount ?? 0,
+      playbook: playbook.rowCount ?? 0,
     };
   } catch (error) {
     await client.query("rollback").catch(() => {});

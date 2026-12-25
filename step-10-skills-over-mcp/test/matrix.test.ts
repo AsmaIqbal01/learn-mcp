@@ -40,6 +40,7 @@ const B_ONLY = [
   "987654.32",
   SECRET_POLICY_TITLE,
   SECRET_POLICY_RULE,
+  "Zebra playbook target",
 ];
 
 beforeAll(async () => {
@@ -53,6 +54,10 @@ beforeAll(async () => {
   await addPolicyPassage(b.orgId, SECRET_POLICY_TITLE, SECRET_POLICY_RULE);
   await asOwnerOf(b.orgId, (db) =>
     db.query("update company_settings set currency = 'XAU', sales_threshold = 987654.32 where org_id = $1", [b.orgId]),
+  );
+  // B's playbook (migration 0014) too, so a leaked playbook row or skill would show.
+  await asOwnerOf(b.orgId, (db) =>
+    db.query("update company_playbooks set sales_targets = array['Zebra playbook target'] where org_id = $1", [b.orgId]),
   );
   useToken(a.token);
 });
@@ -88,8 +93,9 @@ async function attempt(db: Client, sql: string, params: unknown[] = []): Promise
 describe("data matrix: tables, as company A", () => {
   it("covers every table the Worker can read", async () => {
     // The five business tables, staging.flat_sales, the tenants registry (migration 0009),
-    // company_settings (migration 0010), and policy_documents and policy_passages (0011).
-    expect((await tenantTables()).length).toBe(10);
+    // company_settings (migration 0010), policy_documents and policy_passages (0011), and
+    // company_playbooks (0014).
+    expect((await tenantTables()).length).toBe(11);
   });
 
   it("reads only A's rows, and A has some in every table", async () => {
@@ -172,6 +178,7 @@ describe("data matrix: tools, as company A", () => {
     list_my_companies: [{}],
     get_company_settings: [{}],
     update_company_settings: [{ salesThreshold: 1234.5 }],
+    update_company_playbook: [{ salesTargets: ["Matrix target for A"] }],
     invite_member: [{ email: "new.person@example.test" }],
     remove_member: [{ email: "secret@zebra.example" }],
     // B's secret rule and title, word for word: if A's search could see them, they'd come first.
