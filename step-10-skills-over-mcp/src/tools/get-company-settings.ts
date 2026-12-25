@@ -16,9 +16,9 @@ export function registerGetCompanySettings(server: McpServer, caller: TenantCont
     {
       title: "Get company settings",
       description:
-        "Get the user's company settings: its currency, the month its fiscal year starts, and the sales threshold " +
-        "it watches. Use it before reporting money amounts or fiscal-year figures, so they use the company's own " +
-        "currency and year.",
+        "Get the user's company settings: its currency (an ISO 4217 code), the month its fiscal year starts, and the " +
+        "sales amount it watches for. The other tools return money without a currency, so this is where the " +
+        "currency comes from; the start month turns a fiscal year or quarter into from and to dates.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -5,6 +5,7 @@ import { Row } from "../sales/db.js";
 import { answerQuestion, QUESTION_NAMES, QUESTIONS } from "../sales/questions.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { MONEY_RULE } from "./money.js";
 
 // The model picks a question by name and may narrow it. There is no way to pass SQL, a
 // table name or a company: strictObject refuses any other argument.
@@ -46,7 +47,8 @@ export function registerAnswerBusinessQuestion(server: McpServer, caller: Tenant
         "Use it for the questions get_sales_summary doesn't cover: categories, average order value, cities, repeat " +
         "or lapsed customers, unsold products and price changes. For revenue by month, top products or top " +
         "customers, use get_sales_summary instead, which shows them as a chart. Pick the question that fits best " +
-        "and say which one you used. It can't run other queries. For how the tables are organized, use describe_schema.",
+        "and say which one you used. It can't run other queries. For how the tables are organized, use describe_schema." +
+        MONEY_RULE,
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

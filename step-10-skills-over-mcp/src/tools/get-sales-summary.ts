@@ -7,6 +7,7 @@ import { answerQuestion, type QuestionName } from "../sales/questions.js";
 import { WIDGETS } from "../widgets/catalog.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { MONEY_RULE } from "./money.js";
 
 // Totals, not rows: a handful of grouped lines the model can read in one go, instead of
 // paging through every order to add them up. It reuses the tested queries behind
@@ -51,7 +52,8 @@ export function registerGetSalesSummary(server: McpServer, caller: TenantContext
         "by month (a trend over time), by product or by customer (a ranking, best first). This is the tool for " +
         "\"how are sales going\", \"revenue by month\", \"which products sell best\", \"who are our biggest " +
         "customers\" or \"chart our sales\", rather than answer_business_question. For individual orders, use " +
-        "list_orders.",
+        "list_orders." +
+        MONEY_RULE,
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

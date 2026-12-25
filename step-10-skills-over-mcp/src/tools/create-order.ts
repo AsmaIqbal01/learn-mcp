@@ -4,6 +4,7 @@ import type { TenantContext } from "../tenant/context.js";
 import { createOrder } from "../sales/create-order.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { MONEY_RULE } from "./money.js";
 
 // Today in UTC, the same calendar the database's dates use.
 const today = () => new Date().toISOString().slice(0, 10);
@@ -63,7 +64,8 @@ export function registerCreateOrder(server: McpServer, caller: TenantContext): v
         "this directly only when no form can be shown, or when the user has already confirmed the customer, products " +
         "and quantities in the chat. If it fails, nothing was " +
         "saved; if you are unsure whether an earlier call went through, check with list_orders before calling it again, " +
-        "so the order isn't created twice.",
+        "so the order isn't created twice." +
+        MONEY_RULE,
       inputSchema,
       outputSchema,
       // It writes (not read-only), but only adds: it never changes or removes anything

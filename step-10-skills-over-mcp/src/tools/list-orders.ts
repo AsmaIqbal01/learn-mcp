@@ -6,6 +6,7 @@ import { decodeCursor, listOrders } from "../sales/orders.js";
 import { WIDGETS } from "../widgets/catalog.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { MONEY_RULE } from "./money.js";
 
 // The model may filter and page, but never names a company: strictObject refuses any
 // other argument, and the company comes from the verified token.
@@ -71,7 +72,8 @@ export function registerListOrders(server: McpServer, caller: TenantContext): vo
         "user wants to see, find or check specific orders, such as \"show me last week's orders\" or \"orders from " +
         "Bluebell\". Filter by period, customer and product. To page yourself, call again with the same filters and " +
         "the cursor from nextCursor. For totals, trends or rankings (by month, product or customer), use " +
-        "get_sales_summary instead of paging through everything.",
+        "get_sales_summary instead of paging through everything." +
+        MONEY_RULE,
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
