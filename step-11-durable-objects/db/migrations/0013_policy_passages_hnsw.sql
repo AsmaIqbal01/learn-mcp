@@ -1,0 +1,21 @@
+-- 0013: an approximate nearest-neighbour index (HNSW) on the policy passages' embeddings.
+--
+-- At this step's size (about fifteen passages per company) Postgres doesn't use it: reading
+-- the company's few rows and sorting them exactly is cheaper, and exact. npm run
+-- explain:search shows the plan both ways. The index starts to matter at many thousands of
+-- passages, when an exact search has to compute the distance to every one of them.
+--
+-- vector_cosine_ops matches the <=> (cosine distance) operator the search orders by
+-- (src/retrieval/rank.ts); an index built for another distance is never used for it.
+--
+-- One index for every company. HNSW finds the nearest passages first and row-level security
+-- and the org_id filter drop other companies' rows after, so without iterative scans a
+-- small company could get fewer than three results, or none (pgvector's README: "Why are
+-- there less results for a query after adding an HNSW index?"). The search turns
+-- iterative scans on in its transaction (hnsw.iterative_scan = strict_order), which keeps
+-- scanning until it has enough rows that pass the filter.
+--
+-- Not CONCURRENTLY: each migration runs in a transaction (scripts/migrate.ts), and the
+-- table is small, so the brief lock while it builds is harmless.
+create index if not exists policy_passages_embedding_hnsw
+  on policy_passages using hnsw (embedding vector_cosine_ops);
