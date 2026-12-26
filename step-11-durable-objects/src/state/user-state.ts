@@ -35,6 +35,9 @@ export const WRITE_WINDOW_MS = 60_000;
 
 export type WriteResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
+// How long a draft is kept after it was last changed or submitted. Looking at it doesn't count.
+export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+
 // Why the draft can't be changed: a submit is running, or one ended without a clear result.
 export type DraftLock = { reason: "submitting"; retryAfterSeconds: number } | { reason: "unfinished" };
 
@@ -121,12 +124,14 @@ export class UserState extends DurableObject<Env> {
     if (quantities.size > MAX_DRAFT_ITEMS) return { status: "too_many_items" };
 
     const sql = this.ctx.storage.sql;
+    const now = Date.now();
     sql.exec(
       `insert into draft (id, customer_email, updated_at) values (1, ?, ?)
        on conflict (id) do update set customer_email = coalesce(excluded.customer_email, customer_email), updated_at = excluded.updated_at`,
       change.customerEmail ?? null,
-      Date.now(),
+      now,
     );
+    this.expireAfter(now);
     for (const { product } of change.items) {
       const key = product.toLowerCase();
       sql.exec(
@@ -162,11 +167,20 @@ export class UserState extends DurableObject<Env> {
     if (!draft.customerEmail || missing.length > 0) return { status: "incomplete", missing };
 
     // An unfinished submit's ID is used again: its order may already be saved under it.
+    const now = Date.now();
     const ticket: SubmitTicket = {
       submissionId: this.submission()?.submission_id ?? crypto.randomUUID(),
-      lockedUntil: Date.now() + LOCK_MS,
+      lockedUntil: now + LOCK_MS,
     };
-    this.ctx.storage.sql.exec("update draft set submission_id = ?, locked_until = ? where id = 1", ticket.submissionId, ticket.lockedUntil);
+    // A submit counts as touching the draft, so it can't expire while its order is being saved, and
+    // after a failure the user has a full day to try again.
+    this.ctx.storage.sql.exec(
+      "update draft set submission_id = ?, locked_until = ?, updated_at = ? where id = 1",
+      ticket.submissionId,
+      ticket.lockedUntil,
+      now,
+    );
+    this.expireAfter(now);
     return { status: "ready", ticket, customerEmail: draft.customerEmail, items: draft.items };
   }
 
@@ -206,9 +220,37 @@ export class UserState extends DurableObject<Env> {
     return { allowed: true };
   }
 
+  // Runs by itself when the alarm goes off, even if nobody has called for a day: Cloudflare loads
+  // the object, runs its constructor, then this. It only ever deletes this person's own unfinished
+  // draft, so there is no role to re-check.
+  //
+  // An alarm can run more than once, and one set for an earlier draft can go off during a newer
+  // one. So being woken proves nothing: the draft's own age decides. Running it again finds
+  // no draft, or one that is still too young, and deletes nothing.
+  async alarm(): Promise<void> {
+    const draft = this.submission();
+    if (!draft) return;
+    if (draft.updated_at + DRAFT_TTL_MS > Date.now()) {
+      this.expireAfter(draft.updated_at);
+      return;
+    }
+    this.deleteDraft();
+  }
+
+  // Sets the alarm for a day after this moment. An object has one alarm, and setting it again
+  // replaces it, so every change moves it on. It needs no await: it is saved together with the
+  // method's other writes, and the reply waits until they are all stored.
+  //
+  // Clearing or submitting a draft leaves its alarm set: it wakes once, finds nothing and stops.
+  private expireAfter(touchedAt: number): void {
+    void this.ctx.storage.setAlarm(touchedAt + DRAFT_TTL_MS);
+  }
+
   private submission() {
     return this.ctx.storage.sql
-      .exec<{ submission_id: string | null; locked_until: number | null }>("select submission_id, locked_until from draft where id = 1")
+      .exec<{ submission_id: string | null; locked_until: number | null; updated_at: number }>(
+        "select submission_id, locked_until, updated_at from draft where id = 1",
+      )
       .toArray()[0];
   }
 

@@ -8,7 +8,7 @@ import { toolError } from "./tool-error.js";
 export const DraftOutput = z.object({
   customerEmail: z.string().nullable().describe("The customer's email, or null if none has been given yet."),
   items: z.array(z.object({ product: z.string(), quantity: z.number().int() })),
-  updatedAt: z.string().describe("When the draft last changed, as an ISO 8601 date and time."),
+  updatedAt: z.string().describe("When the draft was last changed or submitted, as an ISO 8601 date and time. It is deleted 24 hours later."),
 });
 
 export function draftText(draft: Draft): string {

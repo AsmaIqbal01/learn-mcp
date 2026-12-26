@@ -1,8 +1,8 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { type BeginResult, MAX_DRAFT_ITEMS, MAX_QUANTITY, userState, type UserState, WRITE_LIMIT, WRITE_WINDOW_MS } from "../src/state/user-state.js";
+import { type BeginResult, DRAFT_TTL_MS, MAX_DRAFT_ITEMS, MAX_QUANTITY, userState, type UserState, WRITE_LIMIT, WRITE_WINDOW_MS } from "../src/state/user-state.js";
 
-// The UserState object's own rules, called directly: adding, the submit lock and the rate limit.
+// The UserState object's own rules, called directly: adding, the submit lock, the rate limit and expiry.
 // No database: test/draft-order.test.ts covers the tools and the order in Postgres.
 
 const EMAIL = "stock@bluebellpharmacy.example";
@@ -166,5 +166,97 @@ describe("the write limit", () => {
     expect(await userState({ orgId: "limitA", userId }).takeWrite()).toMatchObject({ allowed: false });
     expect(await userState({ orgId: "limitB", userId }).takeWrite()).toEqual({ allowed: true });
     expect(await userState({ orgId: "limitA", userId: crypto.randomUUID() }).takeWrite()).toEqual({ allowed: true });
+  });
+});
+
+describe("the 24-hour alarm", () => {
+  type State = ReturnType<typeof someone>;
+  const alarmOf = (state: State) => runInDurableObject(state, (_object: UserState, { storage }) => storage.getAlarm());
+  // Makes the draft look as if it was last touched this long ago.
+  const age = (state: State, ms: number) =>
+    runInDurableObject(state, (_object: UserState, { storage }) => {
+      storage.sql.exec("update draft set updated_at = ?", Date.now() - ms);
+    });
+  async function drafted() {
+    const state = someone();
+    await state.addToDraft({ customerEmail: EMAIL, items: [SOAP] });
+    return state;
+  }
+
+  it("is set for 24 hours after each change, and moved on by the next one", async () => {
+    const state = someone();
+    expect(await alarmOf(state)).toBeNull();
+    const before = Date.now();
+    await state.addToDraft({ customerEmail: EMAIL, items: [] });
+    const first = (await alarmOf(state))!;
+    expect(first).toBeGreaterThanOrEqual(before + DRAFT_TTL_MS);
+    expect(first).toBeLessThanOrEqual(Date.now() + DRAFT_TTL_MS);
+    expect(DRAFT_TTL_MS).toBe(86_400_000);
+
+    await scheduler.wait(20);
+    await state.addToDraft({ items: [SOAP] });
+    expect(await alarmOf(state)).toBeGreaterThan(first);
+  });
+
+  it("clears a draft untouched for 24 hours, even after the object has left memory", async () => {
+    const state = await drafted();
+    await age(state, DRAFT_TTL_MS);
+    await evictDurableObject(state);
+    expect(await runDurableObjectAlarm(state)).toBe(true);
+    expect(await state.getDraft()).toBeNull();
+    expect(await alarmOf(state)).toBeNull();
+  });
+
+  it("goes off by itself, with no request to wake the object", async () => {
+    const state = await drafted();
+    await age(state, DRAFT_TTL_MS);
+    await runInDurableObject(state, (_object: UserState, { storage }) => storage.setAlarm(Date.now() + 200));
+    await evictDurableObject(state);
+    await scheduler.wait(1_500);
+    // Nothing called the object in between. An alarm still waiting would show here.
+    expect(await alarmOf(state)).toBeNull();
+    expect(await state.getDraft()).toBeNull();
+  });
+
+  it("keeps a draft that isn't 24 hours old, and sets itself again for when it will be", async () => {
+    const state = await drafted();
+    await age(state, DRAFT_TTL_MS - 60_000);
+    const draft = await state.getDraft();
+    await runDurableObjectAlarm(state);
+    expect(await state.getDraft()).toEqual(draft);
+    expect(await alarmOf(state)).toBe(Date.parse(draft!.updatedAt) + DRAFT_TTL_MS);
+  });
+
+  it("is safe to run again: a repeat never touches a draft started since", async () => {
+    const state = await drafted();
+    await age(state, DRAFT_TTL_MS);
+    const again = () => runInDurableObject(state, (object: UserState) => object.alarm());
+    await again();
+    await again();
+    expect(await state.getDraft()).toBeNull();
+
+    await state.addToDraft({ items: [{ product: "New Product", quantity: 1 }] });
+    await again();
+    expect((await state.getDraft())!.items).toEqual([{ product: "New Product", quantity: 1 }]);
+  });
+
+  it("never takes a draft away from a submit in progress, and gives an unfinished one a new day", async () => {
+    const state = await drafted();
+    await age(state, DRAFT_TTL_MS);
+    // The user submits just before the alarm goes off.
+    const { ticket } = ready(await state.beginSubmit());
+    await runDurableObjectAlarm(state);
+    expect(await state.getDraft()).not.toBeNull();
+    await state.releaseSubmit(ticket, "unknown");
+    await runDurableObjectAlarm(state);
+    expect(ready(await state.beginSubmit()).ticket.submissionId).toBe(ticket.submissionId);
+  });
+
+  it("leaves the write limit's count alone", async () => {
+    const state = await drafted();
+    await Promise.all(Array.from({ length: WRITE_LIMIT }, () => state.takeWrite()));
+    await age(state, DRAFT_TTL_MS);
+    await runDurableObjectAlarm(state);
+    expect(await state.takeWrite()).toMatchObject({ allowed: false });
   });
 });

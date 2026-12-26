@@ -25,7 +25,7 @@ export function registerAddToDraft(server: McpServer, caller: TenantContext): vo
     {
       title: "Add to the draft order",
       description:
-        "Add products, the customer, or both to the user's draft order, which is kept between messages and chats. Use " +
+        "Add products, the customer, or both to the user's draft order, which is kept between messages and chats until 24 hours after its last change. Use " +
         "it when the user is building an order up over several messages (\"add 3 Dish Soap to my draft\"). For an order " +
         "placed in one go, use start_order instead. Quantities add to what is already there, so don't repeat a call that " +
         "worked. To lower a quantity or remove a product, call clear_draft and add the right items again. It creates no " +
