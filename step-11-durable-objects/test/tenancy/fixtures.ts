@@ -301,6 +301,13 @@ export async function attackCalls(target: Company, targetOrderCursors: string[])
     // The target's document_id: an attempt to overwrite its secret-rebates document. The
     // company comes from the token, so this can only ever replace the attacker's own.
     add_policy_document: [{ document_id: "secret-rebates", text: "# Overwritten\n\n1. Replaced by another company's admin." }],
+    // The draft (step 11), in the attacker's own Durable Object. Cleared straight after the
+    // target's values are typed in, so what the attacker typed can't show up in a later answer
+    // and look like a leak. drafts.test.ts submits such a draft, and looks for the target's.
+    add_to_draft: [{ customerEmail: s.email, items: [{ product: s.product, quantity: 1 }] }],
+    clear_draft: [{}],
+    view_draft: [{}],
+    submit_draft: [{}],
   };
 }
 

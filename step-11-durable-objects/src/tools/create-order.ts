@@ -1,13 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant/context.js";
-import { createOrder } from "../sales/create-order.js";
+import { createOrder, type CreatedOrder, type CreateOrderResult } from "../sales/create-order.js";
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
 import { MONEY_RULE } from "./money.js";
 
 // Today in UTC, the same calendar the database's dates use.
-const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => new Date().toISOString().slice(0, 10);
 
 const Item = z.strictObject({
   product: z.string().trim().min(1).max(200).describe("The product's name, as list_orders or get_sales_summary shows it."),
@@ -17,40 +17,63 @@ const Item = z.strictObject({
 // Strict on purpose: this tool writes. Every field is checked before anything is saved,
 // and there is no way to pass a company, a price or an order number: the company comes
 // from the token, the price from the catalog and the number from the database.
+// add_to_draft (step 11) takes the same customer and items.
+export const CustomerEmail = z
+  .email("Give the customer's email address, for example orders@bluebell.example.")
+  .max(254)
+  .transform((email) => email.toLowerCase());
+
+export const OrderItems = z
+  .array(Item)
+  .min(1, "An order needs at least one item.")
+  .max(50, "An order can have at most 50 items.")
+  .refine(
+    (items) => new Set(items.map((item) => item.product.toLowerCase())).size === items.length,
+    "Each product may appear only once: add the quantities together instead.",
+  );
+
 const inputSchema = z.strictObject({
-  customerEmail: z
-    .email("Give the customer's email address, for example orders@bluebell.example.")
-    .max(254)
-    .transform((email) => email.toLowerCase())
-    .describe("The email of an existing customer of the company."),
+  customerEmail: CustomerEmail.describe("The email of an existing customer of the company."),
   orderDate: Day.optional().describe("The order's date, YYYY-MM-DD. Leave out for today. Can't be in the future."),
-  items: z
-    .array(Item)
-    .min(1, "An order needs at least one item.")
-    .max(50, "An order can have at most 50 items.")
-    .refine(
-      (items) => new Set(items.map((item) => item.product.toLowerCase())).size === items.length,
-      "Each product may appear only once: add the quantities together instead.",
-    )
-    .describe("The products and quantities. Each product once. Prices come from the catalog."),
+  items: OrderItems.describe("The products and quantities. Each product once. Prices come from the catalog."),
 });
 
-const outputSchema = z.object({
-  order: z.object({
-    order_no: z.string().describe('The new order\'s number, such as "SO-0125".'),
-    order_date: z.string(),
-    customer: z.string(),
-    items: z.array(
-      z.object({
-        product: z.string(),
-        quantity: z.number().int(),
-        unit_price: z.string().describe("The catalog price copied into the order, as text with two decimals."),
-        line_total: z.string(),
-      }),
-    ),
-    total: z.string().describe("The order total, as text with two decimals."),
-  }),
+// submit_draft (step 11) returns the same order.
+export const OrderOutput = z.object({
+  order_no: z.string().describe('The new order\'s number, such as "SO-0125".'),
+  order_date: z.string(),
+  customer: z.string(),
+  items: z.array(
+    z.object({
+      product: z.string(),
+      quantity: z.number().int(),
+      unit_price: z.string().describe("The catalog price copied into the order, as text with two decimals."),
+      line_total: z.string(),
+    }),
+  ),
+  total: z.string().describe("The order total, as text with two decimals."),
 });
+
+const outputSchema = z.object({ order: OrderOutput });
+
+export function createdText(order: CreatedOrder): string {
+  const lines = order.items.map((item) => `- ${item.product}: ${item.quantity} x ${item.unit_price} = ${item.line_total}`).join("\n");
+  return `Created order ${order.order_no} for ${order.customer} on ${order.order_date}:\n${lines}\nTotal: ${order.total}`;
+}
+
+// Not found: the same answer whether it doesn't exist or belongs to another company.
+export function notFoundText(result: Extract<CreateOrderResult, { ok: false }>): string {
+  if (result.notFound === "customer") {
+    return (
+      `No customer with the email ${result.email} was found. Check the address with the user; ` +
+      "get_sales_summary grouped by customer lists the customers who have ordered. Nothing was saved."
+    );
+  }
+  return (
+    `No product named ${result.names.map((name) => `"${name}"`).join(", ")} was found. Check the names with the user; ` +
+    "get_sales_summary grouped by product lists the products that have sold. Nothing was saved."
+  );
+}
 
 export function registerCreateOrder(server: McpServer, caller: TenantContext): void {
   server.registerTool(
@@ -89,33 +112,9 @@ export function registerCreateOrder(server: McpServer, caller: TenantContext): v
         );
       }
 
-      // Not found: the same answer whether it doesn't exist or belongs to another company.
-      if (!result.ok && result.notFound === "customer") {
-        return toolError(
-          `No customer with the email ${result.email} was found. Check the address with the user; ` +
-            "get_sales_summary grouped by customer lists the customers who have ordered. Nothing was saved.",
-        );
-      }
-      if (!result.ok) {
-        return toolError(
-          `No product named ${result.names.map((name) => `"${name}"`).join(", ")} was found. Check the names with the user; ` +
-            "get_sales_summary grouped by product lists the products that have sold. Nothing was saved.",
-        );
-      }
-
+      if (!result.ok) return toolError(notFoundText(result));
       const { order } = result;
-      const lines = order.items
-        .map((item) => `- ${item.product}: ${item.quantity} x ${item.unit_price} = ${item.line_total}`)
-        .join("\n");
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Created order ${order.order_no} for ${order.customer} on ${order.order_date}:\n${lines}\nTotal: ${order.total}`,
-          },
-        ],
-        structuredContent: { order },
-      };
+      return { content: [{ type: "text", text: createdText(order) }], structuredContent: { order } };
     },
   );
 }

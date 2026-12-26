@@ -64,7 +64,8 @@ export function registerStartOrder(server: McpServer, caller: TenantContext): vo
         "Open an order form in the chat for the user's company, where the user picks the customer and products, " +
         "checks the estimated total and presses Create order. It saves nothing itself. This is the usual way to " +
         "place an order in one go: use it whenever the user wants to place, start or enter an order now, even if details " +
-        "are missing. Fill in customerName (or customerEmail) and items with whatever the user already said, and " +
+        "are missing. If the user is building an order up over several messages, or asks about their draft, use " +
+        "add_to_draft, view_draft and submit_draft instead. Fill in customerName (or customerEmail) and items with whatever the user already said, and " +
         "leave the rest for the form. The form calls create_order when the user presses Create order, so don't call create_order " +
         "yourself afterwards.",
       inputSchema,

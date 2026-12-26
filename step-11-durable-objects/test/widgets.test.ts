@@ -61,6 +61,9 @@ describe("tools linked to widgets", () => {
     const description = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
     expect(description("answer_business_question")).toContain("get_sales_summary");
     expect(description("create_order")).toContain("start_order");
+    // The form is for an order placed in one go, the draft for one built over several messages.
+    expect(description("start_order")).toContain("add_to_draft");
+    expect(description("add_to_draft")).toContain("start_order");
   });
 
   it("links only to widgets the server actually serves", () => {

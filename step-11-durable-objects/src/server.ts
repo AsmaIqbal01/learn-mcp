@@ -17,6 +17,10 @@ import { registerAddPolicyDocument } from "./tools/add-policy-document.js";
 import { registerFindProducts } from "./tools/find-products.js";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy.js";
 import { registerStartOrder } from "./tools/start-order.js";
+import { registerAddToDraft } from "./tools/add-to-draft.js";
+import { registerViewDraft } from "./tools/view-draft.js";
+import { registerClearDraft } from "./tools/clear-draft.js";
+import { registerSubmitDraft } from "./tools/submit-draft.js";
 import { registerWidgetResources } from "./widgets/resources.js";
 import { attachSkills } from "./skills/source.js";
 
@@ -50,6 +54,12 @@ export function createServer(caller: TenantContext): McpServer {
   // The order form (step 9): opens a widget that calls create_order when the user presses
   // Create order. It reads only; the user's press is the confirmation.
   registerStartOrder(server, caller);
+  // The draft order (step 11): built up over several messages in the user's own Durable
+  // Object (src/state/user-state.ts), then saved in Neon by submit_draft.
+  registerAddToDraft(server, caller);
+  registerViewDraft(server, caller);
+  registerClearDraft(server, caller);
+  registerSubmitDraft(server, caller);
 
   // The caller's companies (step 7). Lists them and says how to switch (reconnect); no
   // tool changes the company a token speaks for.

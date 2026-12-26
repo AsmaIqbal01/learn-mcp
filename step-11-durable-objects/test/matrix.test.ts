@@ -193,6 +193,12 @@ describe("data matrix: tools, as company A", () => {
       { customerEmail: "secret@zebra.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] },
       { customerName: SECRET_CUSTOMER },
     ],
+    // The draft (step 11). Cleared straight after B's values are typed in, so nothing A typed
+    // itself can show up later and look like a leak. test/tenancy/drafts.test.ts submits one.
+    add_to_draft: [{ customerEmail: "secret@zebra.example", items: [{ product: SECRET_PRODUCT, quantity: 1 }] }],
+    clear_draft: [{}],
+    view_draft: [{}],
+    submit_draft: [{}],
   };
 
   it("has calls for every tool the server offers", async () => {

@@ -47,6 +47,11 @@ describe("the tool list", () => {
       add_policy_document: [false, true],
       // The order form (step 9): it only reads; the form's own create_order call writes.
       start_order: [true, false],
+      // The draft order (step 11). Clearing it throws the user's work away; submitting only adds.
+      add_to_draft: [false, false],
+      view_draft: [true, false],
+      clear_draft: [false, true],
+      submit_draft: [false, false],
     };
     expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(expected).sort());
     for (const tool of tools) {
