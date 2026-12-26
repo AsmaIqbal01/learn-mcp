@@ -4,6 +4,7 @@ import { replacePolicyDocument, type StoredDocument } from "../retrieval/documen
 import { MAX_DOCUMENT_CHARS, MAX_RULES, PolicyFormatError, splitRules, type SplitDocument } from "../retrieval/split.js";
 import type { TenantContext } from "../tenant/context.js";
 import { adminOnly, storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 // The document's short name and its whole text. Never a company: the document goes to the
 // caller's company, from the verified token. The text may be longer than the limit here
@@ -53,6 +54,9 @@ export function registerAddPolicyDocument(server: McpServer, caller: TenantConte
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ document_id, text }) => {
+      const limited = await writeLimit(caller, "add_policy_document");
+      if (limited) return limited;
+
       const refused = adminOnly(caller, "add or replace the company's policy documents");
       if (refused) return refused;
 

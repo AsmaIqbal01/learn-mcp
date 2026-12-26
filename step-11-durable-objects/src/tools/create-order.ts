@@ -5,6 +5,7 @@ import { createOrder, type CreatedOrder, type CreateOrderResult } from "../sales
 import { Day } from "./day.js";
 import { storeFailure, toolError } from "./tool-error.js";
 import { MONEY_RULE } from "./money.js";
+import { writeLimit } from "./write-limit.js";
 
 // Today in UTC, the same calendar the database's dates use.
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -96,6 +97,9 @@ export function registerCreateOrder(server: McpServer, caller: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ customerEmail, orderDate, items }) => {
+      const limited = await writeLimit(caller, "create_order");
+      if (limited) return limited;
+
       const date = orderDate ?? today();
       if (date > today()) {
         return toolError(`The order date ${date} is in the future. Use today's date (${today()}) or an earlier one.`);

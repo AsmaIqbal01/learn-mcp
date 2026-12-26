@@ -4,6 +4,7 @@ import { removeMember } from "../auth/companies.js";
 import { ROLES } from "../auth/options.js";
 import type { TenantContext } from "../tenant/context.js";
 import { adminOnly, storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const inputSchema = z.strictObject({
   email: z
@@ -39,6 +40,9 @@ export function registerRemoveMember(server: McpServer, caller: TenantContext): 
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ email }) => {
+      const limited = await writeLimit(caller, "remove_member");
+      if (limited) return limited;
+
       const refused = adminOnly(caller, "remove members");
       if (refused) return refused;
 

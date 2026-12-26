@@ -1,8 +1,8 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { type BeginResult, MAX_DRAFT_ITEMS, MAX_QUANTITY, userState, type UserState } from "../src/state/user-state.js";
+import { type BeginResult, MAX_DRAFT_ITEMS, MAX_QUANTITY, userState, type UserState, WRITE_LIMIT, WRITE_WINDOW_MS } from "../src/state/user-state.js";
 
-// The UserState object's own rules, called directly: adding, the submit lock and its ways out.
+// The UserState object's own rules, called directly: adding, the submit lock and the rate limit.
 // No database: test/draft-order.test.ts covers the tools and the order in Postgres.
 
 const EMAIL = "stock@bluebellpharmacy.example";
@@ -111,5 +111,60 @@ describe("the submit lock", () => {
     expect(second.submissionId).toBe(first.submissionId);
     await state.releaseSubmit(first, "not_saved");
     expect(await state.beginSubmit()).toMatchObject({ status: "locked", lock: { reason: "submitting" } });
+  });
+});
+
+describe("the write limit", () => {
+  // Records calls made this many milliseconds ago.
+  const past = (state: ReturnType<typeof someone>, ...ages: number[]) =>
+    runInDurableObject(state, (_object: UserState, { storage }) => {
+      for (const age of ages) storage.sql.exec("insert into write_calls (called_at) values (?)", Date.now() - age);
+    });
+  const take = (state: ReturnType<typeof someone>, times: number) =>
+    Promise.all(Array.from({ length: times }, () => state.takeWrite()));
+
+  it("lets exactly 20 of 100 simultaneous calls through", async () => {
+    // All sent before any is answered, so they really do wait at the object together.
+    const results = await take(someone(), 100);
+    expect(WRITE_LIMIT).toBe(20);
+    expect(results.filter((r) => r.allowed)).toHaveLength(20);
+    for (const result of results) {
+      if (result.allowed) continue;
+      expect(result.retryAfterSeconds).toBeGreaterThan(50);
+      expect(result.retryAfterSeconds).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it("rolls: a place opens as each old call passes 60 seconds, not all at once", async () => {
+    const state = someone();
+    // 5 calls just outside the window, 18 inside it: 2 places left.
+    await past(state, ...Array(5).fill(WRITE_WINDOW_MS + 1), ...Array(18).fill(30_000));
+    expect((await take(state, 10)).filter((r) => r.allowed)).toHaveLength(2);
+  });
+
+  it("says when the oldest call leaves the window", async () => {
+    const state = someone();
+    await past(state, 45_000, ...Array(19).fill(1_000));
+    const result = await state.takeWrite();
+    if (result.allowed) throw new Error("expected a refusal");
+    expect(result.retryAfterSeconds).toBeGreaterThanOrEqual(14);
+    expect(result.retryAfterSeconds).toBeLessThanOrEqual(15);
+  });
+
+  it("doesn't count refused calls, so trying early never makes the wait longer", async () => {
+    const state = someone();
+    await take(state, 60);
+    const recorded = await runInDurableObject(state, (_object: UserState, { storage }) =>
+      storage.sql.exec<{ n: number }>("select count(*) as n from write_calls").one().n,
+    );
+    expect(recorded).toBe(20);
+  });
+
+  it("counts each person, and each of a person's companies, separately", async () => {
+    const userId = crypto.randomUUID();
+    await take(userState({ orgId: "limitA", userId }), 25);
+    expect(await userState({ orgId: "limitA", userId }).takeWrite()).toMatchObject({ allowed: false });
+    expect(await userState({ orgId: "limitB", userId }).takeWrite()).toEqual({ allowed: true });
+    expect(await userState({ orgId: "limitA", userId: crypto.randomUUID() }).takeWrite()).toEqual({ allowed: true });
   });
 });

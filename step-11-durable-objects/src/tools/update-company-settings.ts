@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CompanySettings, SettingsIncomplete, updateSettings } from "../settings/settings.js";
 import type { TenantContext } from "../tenant/context.js";
 import { adminOnly, storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const inputSchema = z
   .strictObject({
@@ -47,6 +48,9 @@ export function registerUpdateCompanySettings(server: McpServer, caller: TenantC
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (change) => {
+      const limited = await writeLimit(caller, "update_company_settings");
+      if (limited) return limited;
+
       const refused = adminOnly(caller, "change the company's settings");
       if (refused) return refused;
 

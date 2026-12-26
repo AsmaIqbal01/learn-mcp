@@ -4,6 +4,7 @@ import { userState } from "../state/user-state.js";
 import type { TenantContext } from "../tenant/context.js";
 import { lockedError } from "./draft.js";
 import { storeFailure } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const inputSchema = z.strictObject({});
 const outputSchema = z.object({
@@ -24,6 +25,9 @@ export function registerClearDraft(server: McpServer, caller: TenantContext): vo
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async () => {
+      const limited = await writeLimit(caller, "clear_draft");
+      if (limited) return limited;
+
       let result;
       try {
         result = await userState(caller).clearDraft();

@@ -28,6 +28,13 @@ export const MAX_QUANTITY = 10_000;
 // if the Worker stops before it can say how the submit ended.
 export const LOCK_MS = 60_000;
 
+// How many write-tool calls one person may make in one company in any 60 seconds. A rolling
+// window, not a count that resets each minute: that would let 40 through around the reset.
+export const WRITE_LIMIT = 20;
+export const WRITE_WINDOW_MS = 60_000;
+
+export type WriteResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+
 // Why the draft can't be changed: a submit is running, or one ended without a clear result.
 export type DraftLock = { reason: "submitting"; retryAfterSeconds: number } | { reason: "unfinished" };
 
@@ -179,6 +186,24 @@ export class UserState extends DurableObject<Env> {
       ticket.submissionId,
       ticket.lockedUntil,
     );
+  }
+
+  // Counts one write call, or refuses it. Counting and recording happen with no await between
+  // them, so calls that arrive together can't all read the same count and all pass. A refused
+  // call isn't recorded, so trying too early doesn't push the next free moment further away.
+  takeWrite(): WriteResult {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    sql.exec("delete from write_calls where called_at <= ?", now - WRITE_WINDOW_MS);
+    const { n, oldest } = sql
+      .exec<{ n: number; oldest: number | null }>("select count(*) as n, min(called_at) as oldest from write_calls")
+      .one();
+    if (n >= WRITE_LIMIT) {
+      // The next place opens when the oldest call leaves the window.
+      return { allowed: false, retryAfterSeconds: Math.ceil(((oldest ?? now) + WRITE_WINDOW_MS - now) / 1000) };
+    }
+    sql.exec("insert into write_calls (called_at) values (?)", now);
+    return { allowed: true };
   }
 
   private submission() {

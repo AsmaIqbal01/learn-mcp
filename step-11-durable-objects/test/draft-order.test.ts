@@ -20,7 +20,14 @@ beforeAll(async () => {
   await seedTestCompany(user.orgId);
   useToken(user.token);
 });
-beforeEach(() => userState(user).clearDraft());
+// A clean start for each test: no draft, and none of the last test's calls counted (together
+// they pass the rate limit, which test/rate-limit.test.ts covers).
+beforeEach(async () => {
+  await userState(user).clearDraft();
+  await runInDurableObject(userState(user), (_object: UserState, { storage }) => {
+    storage.sql.exec("delete from write_calls");
+  });
+});
 
 const orders = (orgId = user.orgId) =>
   asOwnerOf(orgId, async (db) => (await db.query<{ n: number }>("select count(*)::int as n from orders where org_id = $1", [orgId])).rows[0]!.n);

@@ -5,6 +5,7 @@ import { inviteMember } from "../auth/companies.js";
 import { ROLES } from "../auth/options.js";
 import type { TenantContext } from "../tenant/context.js";
 import { adminOnly, storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const inputSchema = z.strictObject({
   email: z
@@ -40,6 +41,9 @@ export function registerInviteMember(server: McpServer, caller: TenantContext): 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ email, role }) => {
+      const limited = await writeLimit(caller, "invite_member");
+      if (limited) return limited;
+
       const refused = adminOnly(caller, "invite people");
       if (refused) return refused;
 

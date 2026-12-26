@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CompanyPlaybook, PlaybookChange, updatePlaybook } from "../skills/playbook.js";
 import type { TenantContext } from "../tenant/context.js";
 import { adminOnly, storeFailure } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const outputSchema = z.object({ playbook: CompanyPlaybook });
 
@@ -29,6 +30,9 @@ export function registerUpdateCompanyPlaybook(server: McpServer, caller: TenantC
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (change) => {
+      const limited = await writeLimit(caller, "update_company_playbook");
+      if (limited) return limited;
+
       const refused = adminOnly(caller, "change the company's playbook");
       if (refused) return refused;
 

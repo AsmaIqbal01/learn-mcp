@@ -7,6 +7,7 @@ import { createdText, notFoundText, OrderOutput, today } from "./create-order.js
 import { lockedError } from "./draft.js";
 import { MONEY_RULE } from "./money.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 const inputSchema = z.strictObject({});
 const outputSchema = z.object({
@@ -38,6 +39,9 @@ export function registerSubmitDraft(server: McpServer, caller: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => {
+      const limited = await writeLimit(caller, "submit_draft");
+      if (limited) return limited;
+
       const state = userState(caller);
       let begun;
       try {

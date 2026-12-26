@@ -337,6 +337,8 @@ export async function send(method: string, params: Record<string, unknown>, toke
 // None of the target's secrets may appear in text, except what the attacker typed in
 // itself (a tool may repeat its own input back: "No customer with the email … was found").
 export function expectNoSecrets(text: string, target: Company, asked: string, where: string): void {
+  // An attack the rate limit stopped (step 11) proves nothing about isolation.
+  expect(text, where).not.toContain("Rate limit reached");
   for (const value of secretValues(target.secret).filter((v) => !asked.includes(v))) {
     expect(text, where).not.toContain(value);
   }

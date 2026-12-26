@@ -5,6 +5,7 @@ import type { TenantContext } from "../tenant/context.js";
 import { CustomerEmail, OrderItems } from "./create-order.js";
 import { DraftOutput, draftText, lockedError } from "./draft.js";
 import { storeFailure, toolError } from "./tool-error.js";
+import { writeLimit } from "./write-limit.js";
 
 // The same rules as create_order, except that everything may arrive bit by bit.
 const inputSchema = z
@@ -35,6 +36,9 @@ export function registerAddToDraft(server: McpServer, caller: TenantContext): vo
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ customerEmail, items }) => {
+      const limited = await writeLimit(caller, "add_to_draft");
+      if (limited) return limited;
+
       let result;
       try {
         result = await userState(caller).addToDraft({ customerEmail, items: items ?? [] });
