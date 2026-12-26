@@ -9,6 +9,10 @@ import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from
 import { protectMcp, withMcpCors } from "./auth/protect.js";
 import { createServer } from "./server.js";
 
+// The Durable Object class (cloudflare.config.ts). The runtime finds it by this export. It sits
+// beside the MCP handler, not under it: /mcp itself stays stateless.
+export { UserState } from "./state/user-state.js";
+
 const MCP_PATH = "/mcp";
 const AUTH_PATH = "/api/auth/";
 

@@ -1,6 +1,6 @@
 // The Worker's configuration, read by the Cloudflare CLI (`cf dev`, `cf deploy`) and by
 // the tests. Generated from step 8's wrangler.jsonc by `cf migrate`, then finished by hand.
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 // The Worker's module itself, not just its path, so cf knows what it exports and the tests
 // get a typed exports.default (cloudflare:workers). The cf-worker attribute tells cf to
 // treat the file as the Worker rather than run it inside this config.
@@ -68,6 +68,14 @@ export default defineConfig({
 			// dev calls Cloudflare too (you must be signed in). The tests never call it: they use
 			// the test embedder (EMBEDDINGS=test) with remote bindings off (vitest.config.ts).
 			AI: bindings.ai({}),
+			// One UserState object per person per company (src/state/user-state.ts). Only its
+			// userState(caller) helper uses this binding, so every object is named from the token.
+			USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-11", exportName: "UserState" }),
+		},
+		exports: {
+			// The Durable Object class src/index.ts exports. SQLite storage is the recommended
+			// kind, and the only one on the Workers Free plan.
+			UserState: exports.durableObject({ storage: "sqlite" }),
 		},
 	},
 });
